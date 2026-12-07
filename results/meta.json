@@ -1,0 +1,192 @@
+{
+  "setup": [
+    [
+      "OS",
+      "Fedora Linux 44 (Workstation Edition)"
+    ],
+    [
+      "kernel",
+      "7.3.3-200.fc44.x86_64"
+    ],
+    [
+      "CPU",
+      "AMD Ryzen 5 2500U with Radeon Vega Mobile Gfx"
+    ],
+    [
+      "RAM",
+      "14Gi"
+    ],
+    [
+      "AMD GPU 0000:01:00.0",
+      "Advanced Micro Devices, Inc. [AMD/ATI] Baffin [Radeon RX 460/560D / Pro 450/455/460/555/555X/560/560X] (rev c0) | VRAM 4096 MiB | /sys/class/drm/card1/device"
+    ],
+    [
+      "AMD GPU 0000:04:00.0",
+      "Advanced Micro Devices, Inc. [AMD/ATI] Raven Ridge [Radeon Vega Series / Radeon Vega Mobile Series] (rev c4) | VRAM 1024 MiB | /sys/class/drm/card2/device"
+    ],
+    [
+      "sampling card",
+      "/sys/class/drm/card1/device (gpu.card = 'dgpu')"
+    ],
+    [
+      "vulkaninfo",
+      "missing -> sudo dnf install vulkan-tools mesa-vulkan-drivers"
+    ],
+    [
+      "version ollama",
+      "ollama version is 0.40.19"
+    ],
+    [
+      "version magnitude",
+      "0.3.19"
+    ],
+    [
+      "version kernel",
+      "7.3.3-200.fc44.x86_64"
+    ],
+    [
+      "version mesa",
+      "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+    ],
+    [
+      "ollama API",
+      "up"
+    ],
+    [
+      "magnitude API",
+      "up"
+    ],
+    [
+      "ollama service env",
+      "Environment=PATH=(redacted)"
+    ],
+    [
+      "ollama Vulkan",
+      "not set in unit env - check how Vulkan is enabled"
+    ],
+    [
+      "ollama GPU pinning",
+      "not pinned (set GGML_VK_VISIBLE_DEVICES via systemd override)"
+    ],
+    [
+      "journal readable",
+      "yes"
+    ],
+    [
+      "magnitude config",
+      "mentions update setting: autoDownloadUpdates"
+    ],
+    [
+      "magnitude hardware",
+      "\nNitro AN515-42 \u00b7 AMD Ryzen 5 2500U with Radeon Vega Mobile Gfx\n  Linux \u00b7 x86-64 \u00b7 CPU inference on 4 cores, 8 logical CPUs\n  15 GB system memory\n\nAMD Radeon RX Graphics (RADV POLARIS11)\n  3.8 GB VRAM \u00b7 Vulkan acceleration \u00b7 in use\n\nMemory\n  System memory\n  4.6 GB / 15 GB used\n  Free          9.9 GB\n  AMD Radeon RX Graphics (RADV POLARIS11) \u00b7 GPU 1\n  Current memory usage is unavailable.\n\nCurrent model\n  None"
+    ],
+    [
+      "opencode",
+      "1.19.6"
+    ],
+    [
+      "docker",
+      "readable"
+    ]
+  ],
+  "versions_report": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "versions_agent_before": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "opencode_version": "1.19.6 (config schema v1)",
+  "versions_agent_after": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "versions_baseline_before": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "placement_baseline_ollama_qwen2.5-coder 7B Q3_K_M": "NAME                                ID              SIZE      PROCESSOR          CONTEXT    RUNNER      UNTIL              \nqwen2.5-coder:7b-instruct-q3_K_M    bb739a02927e    4.5 GB    29%/71% CPU/GPU    8192       llamacpp    4 minutes from now",
+  "placement_baseline_ollama_qwen2.5-coder 7B Q4_K_M": "NAME                                ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen2.5-coder:7b-instruct-q4_K_M    dae161e27b0e    4.6 GB    100% GPU     2048       llamacpp    4 minutes from now",
+  "placement_baseline_ollama_Qwen3.5 4B UD-IQ3_XXS": "NAME                                        ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nhf.co/unsloth/Qwen3.5-4B-GGUF:UD-IQ3_XXS    7969197ed7d7    2.7 GB    100% GPU     8192       llamacpp    4 minutes from now",
+  "placement_baseline_magnitude_Qwen3.5 4B UD-IQ3_XXS": "Magnitude service\n  Runtime         Ready\n  Owner           Headless\n  Version         0.3.19\n  Address         127.0.0.1:10100\n  Active model    Qwen3.5 4B (UD-IQ3_XXS)\n\n  On this computer:   http://127.0.0.1:10100\n  Only this computer can reach it. To use it from other devices, turn on network access in the browser app\n  (http://127.0.0.1:10100, Settings \u2192 Network), or set \"network\": { \"enabled\": true } in ~/.magnitude/config.json and restart.\n  Or reach it through an SSH tunnel: ssh -N -L 10100:127.0.0.1:10100 <you>@<this machine>\n\nQwen3.5 4B (UD-IQ3_XXS)\n  Model ID             hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XXS.gguf\n  Quant                3-bit unsloth UD-IQ3_XXS\n  Size                 2.62 GB\n  Source               Hugging Face \u00b7 unsloth/Qwen3.5-4B-GGUF\n  Variant of           Qwen3.5 4B (hf:unsloth/Qwen3.5-4B-MTP-GGUF/Qwen3.5-4B-UD-Q4_K_XL.gguf)\n  Drafter              Off - this model fits this computer only without it\n  License              apache-2.0\n  Installation         Installed\n  Runtime              Ready\n  Prompt group places  1 of 1\n  Memory               5.2 GB\n  Speed                ~10 tok/s\n  Breakdown            Weights 2.7 GB \u00b7 32K context 852.3 MB \u00b7 Overhead 1.6 GB (full 256K doesn\u2019t fit)\n  Context              32K of 256K\n\nPlacement - Fits in GPU\n  GPU  2.6 GB\n\nEstimated decode speed\n  25K context           ~11 tok/s\n  32K context (served)  ~10 tok/s\n\nDRAFTER                            SIZE    VERDICT         NOTE                    USE\n  Magnitude DFlash for Qwen3.5 4B  685 MB  Works \u00b7 DFlash  Trained for Qwen3.5 4B  magnitudedev/Qwen3.5-4B-DFlash-GGUF/Qwen3.5-4B-DFlash-Q8_0.gguf\n* None                             \u2014       \u2014               Run without a drafter   none\n\nChange: magnitude models drafter hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XXS.gguf <auto | none | drafter>",
+  "versions_baseline_after": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "versions_quick_before": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "placement_quick_ollama": "NAME                                        ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nhf.co/unsloth/Qwen3.5-4B-GGUF:UD-IQ3_XXS    7969197ed7d7    2.7 GB    100% GPU     8192       llamacpp    4 minutes from now",
+  "placement_quick_magnitude": "Magnitude service\n  Runtime         Ready\n  Owner           Headless\n  Version         0.3.19\n  Address         127.0.0.1:10100\n  Active model    Qwen3.5 4B (UD-IQ3_XXS)\n\n  On this computer:   http://127.0.0.1:10100\n  Only this computer can reach it. To use it from other devices, turn on network access in the browser app\n  (http://127.0.0.1:10100, Settings \u2192 Network), or set \"network\": { \"enabled\": true } in ~/.magnitude/config.json and restart.\n  Or reach it through an SSH tunnel: ssh -N -L 10100:127.0.0.1:10100 <you>@<this machine>",
+  "versions_quick_after": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "versions_ladder_before": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "placement_ladder_dgpu_ollama_Qwen2.5-Coder 3B": "NAME                ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nqwen2.5-coder:3b    f72c60cabf62    2.5 GB    100% GPU     10240      llamacpp    4 minutes from now",
+  "placement_ladder_dgpu_magnitude_Qwen3.5 4B": "Magnitude service\n  Runtime         Ready\n  Owner           Headless\n  Version         0.3.19\n  Address         127.0.0.1:10100\n  Active model    Qwen3.5 4B (UD-IQ3_XXS)\n\n  On this computer:   http://127.0.0.1:10100\n  Only this computer can reach it. To use it from other devices, turn on network access in the browser app\n  (http://127.0.0.1:10100, Settings \u2192 Network), or set \"network\": { \"enabled\": true } in ~/.magnitude/config.json and restart.\n  Or reach it through an SSH tunnel: ssh -N -L 10100:127.0.0.1:10100 <you>@<this machine>",
+  "versions_ladder_after": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "versions_quality_before": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "versions_quality_after": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "versions_soak_before": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "conditions": {
+    "recorded": "2026-12-06T18:50:10",
+    "gpu_power_cap_w": 35,
+    "gpu_power_cap_default_w": 60,
+    "why_cap": "stock 60 W reaches the 90 C abort threshold within ~30 s of full load; 35 W peaks ~78 C",
+    "thinking": "off (Ollama think=false, Magnitude reasoning_effort=none; LFM2.5 on Magnitude cannot disable it, flagged via reasoning_chunks)",
+    "downloads": "none; models not on disk removed via bench_config.nodl.json",
+    "note": "absolute numbers are not directly comparable with ollama/ollama#20114 (measured at 60 W)"
+  },
+  "placement_ladder_dgpu_ollama_Qwen3.5 4B": "NAME                                        ID              SIZE      PROCESSOR    CONTEXT    RUNNER      UNTIL              \nhf.co/unsloth/Qwen3.5-4B-GGUF:UD-IQ3_XXS    7969197ed7d7    2.7 GB    100% GPU     10240      llamacpp    4 minutes from now",
+  "placement_ladder_dgpu_ollama_Qwen2.5-Coder 7B Q4_K_M": "NAME                                ID              SIZE      PROCESSOR          CONTEXT    RUNNER      UNTIL              \nqwen2.5-coder:7b-instruct-q4_K_M    dae161e27b0e    3.7 GB    16%/84% CPU/GPU    10240      llamacpp    4 minutes from now",
+  "placement_ladder_dgpu_magnitude_LFM2.5 8B-A1B": "Magnitude service\n  Runtime         Ready\n  Owner           Headless\n  Version         0.3.19\n  Address         127.0.0.1:10100\n  Active model    LFM2.5 8B A1B (Q4_K_M)\n\n  On this computer:   http://127.0.0.1:10100\n  Only this computer can reach it. To use it from other devices, turn on network access in the browser app\n  (http://127.0.0.1:10100, Settings \u2192 Network), or set \"network\": { \"enabled\": true } in ~/.magnitude/config.json and restart.\n  Or reach it through an SSH tunnel: ssh -N -L 10100:127.0.0.1:10100 <you>@<this machine>",
+  "versions_soak_after": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "mesa": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64\nmesa-vulkan-drivers-26.2.6-1.fc44.i686"
+  },
+  "placement_ladder_dgpu_ollama_Qwen3.6 35B-A3B": "NAME                        ID              SIZE      PROCESSOR         CONTEXT    RUNNER      UNTIL              \nqwen3.6-35b-a3b:ud-iq2_m    b5174f330108    3.3 GB    3%/97% CPU/GPU    10240      llamacpp    4 minutes from now"
+}

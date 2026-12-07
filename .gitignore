@@ -1,0 +1,12 @@
+# Results are added after the run, scrubbed of local paths
+bench-results/
+
+# Backups and old copies
+*.orig
+*.before-*
+/report.md
+
+# Python
+__pycache__/
+*.pyc
+drafts/

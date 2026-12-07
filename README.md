@@ -1,0 +1,367 @@
+# low-vram-llm-bench
+
+Can a newer inference engine get more out of an old 4 GB laptop GPU? This repo benchmarks
+**[Ollama](https://ollama.com)** against **[Magnitude](https://github.com/magnitudedev/magnitude)**
+on a Radeon RX 560X, from raw token speed and code quality up to a coding agent fixing real bugs.
+
+![Decode speed by model and engine](docs/decode-speed.svg)
+
+The question:
+
+> Does Magnitude let this machine run a *smarter* model at a *usable* speed than Ollama can?
+
+"Usable" here means at least 8 tokens/s of decode at a 1.5k-token context, and a time to first
+token of at most 5 s (no model reaches that on a fresh prompt on this card; see below).
+
+> **Answer: no.** Ollama was the better engine for every model both can run, including the one
+> Magnitude was expected to win. **Qwen3.6 35B-A3B** (a 12.4 GB MoE model) runs on Ollama at
+> **~9 tok/s up to 8k context** and solved **16/16** coding tasks. On Magnitude it ran at 6–8 tok/s,
+> solved 14/16, and hung at a 4k-token prompt.
+>
+> The useful surprise: **a 35B model runs at a usable decode speed on a 4 GB laptop GPU with plain
+> Ollama**, and it's the only model here that solves the harder coding tasks.
+
+### At a glance
+
+| | Qwen3.5 4B, Ollama | Qwen3.5 4B, Magnitude | **Qwen3.6 35B, Ollama** | Qwen3.6 35B, Magnitude |
+|---|---|---|---|---|
+| Decode (1.5k context) | 18.0 tok/s | 12.9 tok/s | **9.6 tok/s** | 5.8 tok/s |
+| Fresh 1.5k-token prompt, first token | 20 s | 75 s | **47 s** | 90 s |
+| Largest context that worked | 8k | 8k (1 in 3 fail from 4k) | **8k** | 1.5k (hangs at 4k) |
+| Coding tasks, basic (10) | 9 | 8 | **10** | 10 |
+| Coding tasks, hard (6) | 1 | 1 | **6** | 4 |
+| Coding agent (12 attempts) | 8 | 0 | not tested | not tested |
+| 20–60 min continuous load | 0 errors | 0 errors | **0 errors** | 0 errors |
+| Cold start / idle CPU | 10 s / 0.0 % | 57 s / 8.3 % | **22 s / 0.0 %** | 105 s / 9.9 % |
+
+Use the 4B for everyday work and agents; switch to the 35B for hard questions you can wait a
+minute for.
+
+## Hardware and software
+
+| | |
+|---|---|
+| CPU / RAM | Ryzen 5 2500U, 16 GB DDR4 (shared with the iGPU) |
+| GPU under test | Radeon RX 560X 4 GB (Polaris 11), Vulkan via RADV |
+| Other GPU | Vega 8 iGPU, hidden from both engines |
+| OS | Fedora 44, kernel 7.3.3, Mesa 26.2.6 |
+| Engines | Ollama 0.40.19 (llama.cpp, Vulkan), Magnitude 0.3.19 (latest at the time, auto-update off) |
+| Agent | OpenCode 1.19.6 |
+
+## What it measures
+
+`bench_engines.py` is a single Python file using only the standard library. Each phase is a
+subcommand:
+
+| Phase | Question |
+|---|---|
+| `baseline` | Does Ollama reproduce my earlier numbers ([ollama/ollama#20114](https://github.com/ollama/ollama/issues/20114))? How fast are both engines on the same GGUF? |
+| `quick` | Prompt-cache speedup, parallel requests, deterministic output → GO / NO-GO for Magnitude |
+| `ladder` | The largest model each engine runs at a usable speed, at 1.5k / 4k / 8k context |
+| `quality` | Coding tasks with hidden tests: 10 basic ones, and 6 harder ones (`--tasks hard`) |
+| `soak` | Idle cost, cold start, a continuous run (60 min for the 4B, 20 min for the 35B), outbound connections |
+| `agent` | OpenCode fixing 4 small broken repos (3 attempts each, 15 min limit) |
+| `report` | Rebuilds `report.md` from the raw results |
+
+Every measurement is appended to `bench-results/results.jsonl` as soon as it finishes, so a
+crash loses nothing, and `--resume` skips finished cases. Nothing is downloaded unless `--pull`
+is given, and no system settings are changed by the script.
+
+## Method: making the numbers trustworthy
+
+Most of the work went into removing things that quietly distorted the results.
+
+**1. Heat.** At the stock 60 W power limit the RX 560X goes from ~55 °C to 90 °C in under
+30 seconds of full load, where the firmware starts throttling. Runs were either aborted by the
+script's 90 °C guard or measured on a GPU with wandering clocks. `heat-test.sh` (three
+1024-token generations back to back) was used to pick a power cap:
+
+| Power cap | Peak temp | Core clock | Speed | vs stock |
+|---|---|---|---|---|
+| 60 W (stock) | 90 °C, throttling | 1060–1182 MHz, unstable | ~21 tok/s, dropping | |
+| 40 W | 84 °C, still rising | 1060 MHz | 20.1 tok/s | −5 % |
+| **35 W** | **78 °C, flat** | 958 MHz | 18.5 tok/s | −13 % |
+
+All results are measured at **35 W**. Run-to-run variance dropped to under 1 %. Absolute numbers
+are therefore a bit lower than in #20114, which was measured at 60 W. Both engines run under the
+same cap, so the comparison between them is fair.
+
+```bash
+# not persistent, resets on reboot
+echo 35000000 | sudo tee /sys/class/drm/card1/device/hwmon/hwmon*/power1_cap
+```
+
+**2. Hidden reasoning tokens.** Qwen3.5 and LFM2.5 are "thinking" models. With thinking on,
+the model spent its whole 256-token budget on hidden reasoning, the visible answer was empty,
+and the measured decode speed came out about **2× too high** (35 tok/s reported vs 18.4 tok/s
+actual). The suite now disables thinking on both engines (`think: false` for Ollama,
+`reasoning_effort: "none"` for Magnitude) and starts the decode timer at the first token of any
+kind. Every row records `reasoning_chunks`; anything above 0 is flagged in the report. With
+thinking off, both engines return the same answer word for word at temperature 0.
+
+**3. Cool-down between runs.** Each run waits until CPU and GPU are below 60 °C (up to 5 min),
+so a run never starts on a GPU still hot from the previous one.
+
+**4. Suspend.** Closing the lid suspended the laptop mid-run, and after resume the GPU stayed
+stuck at 603 / 300 MHz (core / memory) until a reboot, halving decode speed. The run script now
+holds a `systemd-inhibit` lock for the duration of each phase.
+
+**5. Placement and layer counts** come from Ollama's own load log (`offloaded N/M layers`),
+read from the journal for each run.
+
+**6. One engine at a time, same file.** Before each test the other engine's model is unloaded,
+otherwise both share the 4 GB of VRAM and the second one spills to the CPU. For the 35B, Ollama
+uses the exact GGUF Magnitude downloaded (`ollama create` with `FROM <path>`), so both engines
+read identical weights. Docker services were stopped for the 35B runs to free RAM.
+
+**7. A total time limit per request.** Magnitude keeps a stuck stream open with keep-alive
+messages, so a socket timeout never fires. `--timeout` now caps the whole request.
+
+**8. Checked failures, not just counted them.** The quality phase stores every answer. Failed
+answers were read to rule out harness problems: they were real (wrong logic, invalid
+indentation, or an answer cut off at the token limit, which the report now names).
+
+## Findings
+
+- **The 35B MoE runs well on Ollama with 4 GB of VRAM.** Ollama keeps the shared layers on the GPU
+  and the experts in system RAM: ~3 GB of VRAM, ~11 GB of RAM, 9–10 tok/s, steady over a
+  20-minute run and up to 8k context. A fresh prompt is read at ~35–45 tok/s, so a 1.5k-token
+  prompt takes 47 s and an 8k one about 3 minutes; follow-ups in the same conversation start in
+  under a second.
+- **On Magnitude the same file hangs at a 4k-token prompt.** The log shows
+  `radv/amdgpu: Not enough memory for command submission`, then nothing: the GPU idles, no error
+  is returned, and the stream stays open until the client gives up. Up to 1.5k tokens it works
+  at 6–8 tok/s.
+- **The hard tasks separate the models; the basic ones don't.** Every model scored 7–10 on the
+  basic set. On the hard set the small models solved 0–2 of 6, the 35B 6 of 6 on Ollama and 4 of
+  6 on Magnitude (same weights; one answer had a broken indent, one a logic error).
+- **Ollama reproduces my earlier numbers** with the default offload (7B Q3_K_M, 23/29 layers on
+  the GPU, 8.8 tok/s at 2k context). Full offload (`num_gpu 99`) gives 10.5 tok/s at 35 W.
+- **Magnitude fails on prompts longer than about 2k tokens** on this GPU
+  (`sampling distribution is nonfinite`, sometimes `device lost`). The kernel logs
+  `amdgpu: ring gfx timeout, but soft recovered` during every long prefill, and only while
+  Magnitude runs: its GPU jobs take longer than the driver allows on this slow card. This is
+  independent of temperature. A minimal reproduction is in `magnitude-repro.py`; the bug report to Magnitude is in preparation.
+- **Prefill on Magnitude is slow** on this card: about 11 tokens/s, against roughly 140 tokens/s
+  for Ollama on the same model.
+- **Magnitude has no Qwen2.5 kernels** in 0.3.19, so Qwen3.5 4B (same GGUF on both engines) is
+  the head-to-head model.
+- **Ollama's prompt cache works for Qwen3.5**: a 4,100-token prompt took 47.8 s the first time
+  and 3.8 s the second.
+- **Magnitude checks for updates every hour**, even with `autoDownloadUpdates` off (the setting
+  only stops the download). One such HTTPS connection to its update host showed up during a later
+  idle measurement; no other outbound traffic was seen from either engine.
+- **Ollama serves one request at a time** here: total throughput stays flat for 1, 2 and 3
+  parallel requests.
+
+## Results
+
+All at a 35 W GPU cap, thinking off. Full tables: `results/report.md`.
+
+### Head-to-head: Qwen3.5 4B UD-IQ3_XXS, same GGUF on both engines
+
+| | Ollama | Magnitude |
+|---|---|---|
+| Decode, short prompt | **18.4 tok/s** | 13.0 tok/s |
+| Time to first token, short prompt | **0.25 s** | 4.3 s |
+| Fresh prompt, 1.5k / 4k / 8k tokens | **20 / 49 / 89 s** | 75 / 260 / 518 s, and 1 of 3 attempts failed at 4k and 8k |
+| Cached follow-up turn | 0.2–0.3 s | 0.1–0.2 s |
+| Parallel requests (1 / 2 / 3) | 15.7 / 16.1 / 16.1 tok/s total | 7.3 / 8.3 / 7.9 tok/s total |
+| Coding tasks (10, hidden tests) | **9/10** | 8/10 |
+| OpenCode agent (4 tasks × 3 attempts) | **8/12** | 0/12 (backend errors on ~7k-token prompts) |
+| 60-minute soak | 497 runs, 0 errors, 18.5 → 18.4 tok/s | 369 runs, 0 errors, 13.0 → 13.1 tok/s |
+| Cold start (load + first answer) | **10–11 s** | 56–59 s |
+| Idle CPU (no requests) | **0.0 %** | 8.3 % |
+| Idle RAM | **0.7 GB** | 1.2–1.3 GB |
+| Outbound connections | 0 | 0 during the measurements; an hourly update check (see below) |
+
+### Qwen3.6 35B-A3B UD-IQ2_M, same GGUF on both engines
+
+| | Ollama | Magnitude |
+|---|---|---|
+| Decode at 1.5k / 4k / 8k | **9.6 / 8.9 / 9.0 tok/s** | 5.8 tok/s / hangs / not run |
+| Fresh prompt, 1.5k / 4k / 8k tokens | **47 / 100 / 187 s** | 90 s / hangs / not run |
+| Cached follow-up turn | 0.5 s | 0.3 s |
+| Coding tasks, basic / hard | **10/10, 6/6** | 10/10, 4/6 |
+| 20-minute soak | **47 runs, 0 errors, 9.5 → 10.1 tok/s** | 31 runs, 0 errors, 8.0 → 7.9 tok/s |
+| Cold start | **22 s** | 105 s (first load after install: ~5 min) |
+| Idle CPU | **0.02 %** | 9.9 % |
+| Memory | ~3 GB VRAM, ~11 GB RAM (mostly the mapped file) | ~3.8 GB VRAM, RAM tight (~4 GB left free) |
+
+Docker services were stopped for these runs; with ~1.7 GB of containers running it may still
+fit, but that's untested.
+
+### Model ladder
+
+| Model | Engine | Decode at 1.5k / 4k / 8k | Coding tasks, basic / hard |
+|---|---|---|---|
+| Qwen2.5-Coder 3B | Ollama | 25.7 / 24.5 / 22.7 tok/s | 7/10, 0/6 |
+| **Qwen3.5 4B** | Ollama | **18.0 / 17.5 / 16.8 tok/s** | **9/10**, 1/6 |
+| Qwen3.5 4B | Magnitude | 12.9 / 12.3 / 11.6 tok/s | 8/10, 1/6 |
+| Qwen2.5-Coder 7B Q4_K_M | Ollama | 7.7 / 5.4 / 3.3 tok/s (spills to CPU) | not tested, 0/6 |
+| LFM2.5 8B-A1B (MoE) | Magnitude | 18.8 / 17.6 tok/s / fails at 8k | 8/10, 2/6 |
+| **Qwen3.6 35B-A3B (MoE)** | Ollama | **9.6 / 8.9 / 9.0 tok/s** | **10/10, 6/6** |
+| Qwen3.6 35B-A3B (MoE) | Magnitude | 5.8 tok/s / hangs at 4k | 10/10, 4/6 |
+
+The hard set: an arithmetic parser without `eval`, a topological sort with cycle detection,
+word wrapping with long words, a CSV line parser without the `csv` module, a sliding-window
+rate limiter, and Semantic Versioning sort. Each test was checked against a correct and a
+typical wrong solution. One attempt per task, so a one-task difference is within noise.
+
+No model on this GPU answers a *fresh* 1.5k-token prompt within 5 s on either engine (Ollama
+16–38 s, Magnitude 43–75 s). Within one conversation, follow-up turns are fast thanks to the
+prompt cache. LFM2.5 can't turn its reasoning off on Magnitude, so its decode numbers include
+reasoning tokens.
+
+### Agent detail (Ollama, Qwen3.5 4B)
+
+| Task | Solved | Median time |
+|---|---|---|
+| off_by_one | 3/3 | 56 s |
+| rename_across_files | 3/3 | 73 s |
+| parser_bug | 2/3 | 54 s |
+| missing_function | 0/3 | 658 s (loops for 80–110 steps) |
+
+The first agent step takes ~10–80 s to read OpenCode's ~7k-token prompt; later steps start in
+~4–6 s because the prompt prefix is cached.
+
+### Ollama vs my earlier numbers (#20114, measured at 60 W)
+
+| Qwen2.5-Coder 7B Q3_K_M | 2k ctx | 4k ctx | 8k ctx |
+|---|---|---|---|
+| default offload, now / before | 8.9 / 8.9 | 8.7 / 8.5 | 7.6 / 8.0 |
+| `num_gpu 99`, now / before | 10.5 / 13.3 | 10.5 / 13.1 | 10.5 / 13.0 |
+
+Partial offload matches; full offload is ~20 % lower because of the 35 W cap.
+
+### Reference: llama.cpp's own benchmark
+
+For comparison with the [llama.cpp Vulkan scoreboard](https://github.com/ggml-org/llama.cpp/discussions/10879)
+(Llama 2 7B Q4_0, all layers on the GPU, release b13046, 35 W):
+
+| Flash attention | Prompt processing (pp512) | Generation (tg128) |
+|---|---|---|
+| off | 61.4 tok/s | 14.0 tok/s |
+| on | 54.1 tok/s | 14.8 tok/s |
+
+That places this laptop card between the RX 550 (53 / 10.2) and the RX 570 (226 / 37.4) on the
+scoreboard. Generation scales with the hardware; prompt processing is the weak spot, as in
+every test here.
+
+## How this differs from other benchmarks
+
+- **[LocalScore](https://github.com/cjpais/LocalScore)** and the llama.cpp scoreboards
+  ([Vulkan #10879](https://github.com/ggml-org/llama.cpp/discussions/10879)) compare *hardware*
+  on one engine and one fixed model. They're the place to look for raw GPU speed.
+- This repo compares *engines* on the same hardware and the same files, and asks whether the
+  result is useful: code quality, failures at long contexts, a coding agent, idle cost, heat.
+- Magnitude's own comparisons with Ollama were measured on Apple Silicon and an NVIDIA DGX Spark.
+  These numbers are from one old AMD laptop GPU and shouldn't be read as a verdict on Magnitude
+  in general.
+
+## Running it
+
+Requirements: Python 3 (standard library only), Ollama and/or Magnitude running locally, OpenCode for the agent
+phase. Both engines should be pinned to the same GPU (`GGML_VK_VISIBLE_DEVICES` for Ollama,
+`MESA_VK_DEVICE_SELECT` for Magnitude).
+
+```bash
+python3 bench_engines.py init        # writes bench_config.json, edit the model IDs
+python3 bench_engines.py setup       # read-only checks: GPUs, versions, health
+python3 bench_engines.py baseline --cool-max-s 300
+python3 bench_engines.py quick
+python3 bench_engines.py ladder --no-stop --timeout 600
+python3 bench_engines.py quality
+python3 bench_engines.py quality --tasks hard --all-models
+python3 bench_engines.py soak --model "Qwen3.5 4B"
+python3 bench_engines.py agent
+python3 bench_engines.py report      # writes bench-results/report.md
+```
+
+Or all phases in one go, with a suspend lock and an optional power-cap check:
+
+```bash
+EXPECTED_CAP_W=35 CFG=bench_config.json ./run-all.sh
+```
+
+## Add your results
+
+Have a different GPU? A short, fixed profile makes results comparable across machines:
+
+```bash
+python3 bench_engines.py standard --pull     # ~30-45 min: Qwen3.5 4B on every engine that's running
+python3 bench_engines.py standard --big      # optional: also the 35B MoE (needs ~11 GB free RAM, a 12 GB download)
+python3 bench_engines.py submit --gpu-name "Radeon RX 560X (laptop)" --note "35 W power cap"
+```
+
+`standard` runs the 4B at 1.5k and 8k context (a fresh and a cached run each), all 16 coding
+tasks, and a cold start plus 2 minutes of idle. `submit` prints a summary of medians and counts,
+refuses to write it if it contains your username, hostname, a home path, an IP or an email
+address, and saves it to `submissions/`. Check the file, then open a pull request that adds it.
+[LEADERBOARD.md](LEADERBOARD.md) is rebuilt from all submissions with
+`python3 bench_engines.py leaderboard`, which also rejects implausible values.
+
+Temperature and power readings currently work on AMD GPUs under Linux only; speed and coding
+results work wherever Ollama or Magnitude runs.
+
+Using a coding agent? Point it at [AGENTS.md](AGENTS.md): it lists the preflight checks, what
+to ask before touching the system, and which failures are expected.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `bench_engines.py` | The benchmark suite |
+| `bench_config.json` | Models, prior numbers, thresholds |
+| `bench_config.nodl.json` | Same, limited to the models used here (including the 35B) |
+| `bench_config.35b.json` | Only the 35B, for running it on its own |
+| `run-all.sh` | Runs all phases with a suspend lock and an optional power-cap check |
+| `heat-test.sh` | Full-load heat test used to choose the power cap |
+| `lib-gpu.sh` | Finds the discrete AMD GPU (override with `GPU_CARD=cardN`) |
+| `opencode-run` | Wrapper that gives OpenCode a clean, reproducible environment |
+| `magnitude-repro.py` | Minimal reproduction of the Magnitude long-prompt failures |
+| `make_chart.py` | Draws `docs/decode-speed.svg` from a `results.jsonl` |
+| `GUIDE.md` | Practical guide for 4 GB AMD laptop GPUs |
+| `AGENTS.md` | Step-by-step instructions for reproducing the run with a coding agent |
+| `submissions/`, `LEADERBOARD.md` | Results from other machines, and the table built from them |
+| `results/` | Report, raw data (including every coding answer) and metadata of the run described here |
+| `LICENSE` | MIT |
+
+## Lessons learned
+
+- **Stabilize the conditions before measuring.** Until the heat problem was solved with a power
+  cap, every engine comparison was noise.
+- **Prefill and decode are different numbers.** On this card the real bottleneck is reading long
+  prompts, not generating. Reporting only tokens per second hides it.
+- **Look at the output, not just the numbers.** The thinking-token bug showed up as empty answers
+  and an implausible gap between two speed figures.
+- **Caches flatter results.** Repeating a prompt makes time to first token look tiny; the cold run
+  has to be reported separately.
+- **Question the first explanation.** Magnitude's failures looked like heat; the kernel log
+  showed driver timeouts, even at 78 °C and even during successful requests.
+- **Failures are results** when they're reproducible and explained. They became a bug report.
+- **Test the assumption, not just the hypothesis.** I assumed Ollama couldn't run the 35B on
+  4 GB and almost wrote that down as a finding. Running it anyway turned the conclusion around.
+- **Easy tests hide differences.** Three models scored 8–10 on the basic tasks; the hard set was
+  needed to show what the bigger model is for.
+- **A timeout on silence isn't a timeout.** A stuck request with keep-alive messages hung for
+  22 minutes until the whole request got a time limit.
+- **Make restarts cheap.** Append-only results, `--resume` and a backup before every cleanup
+  made five attempts in one day survivable.
+
+## Limitations
+
+- One machine, one GPU. Polaris is old, and newer cards may behave very differently on Magnitude.
+- One attempt per coding task, 16 tasks in total. Small differences are noise.
+- The 35B runs at 2-bit (UD-IQ2_M), the only size that fits in this machine's RAM. Larger
+  quantizations would likely do better on both engines.
+- The coding agent wasn't tested with the 35B; OpenCode's ~7k-token prompts would take minutes
+  per step on this card.
+- Measured at a 35 W power cap; see the method section.
+
+## Next
+
+- llama.cpp's own `llama-server` as a third engine, with manual control over how many MoE
+  experts stay on the CPU.
+- LM Studio, if there's interest.
+- A GitHub Action that validates submissions and rebuilds the leaderboard automatically.

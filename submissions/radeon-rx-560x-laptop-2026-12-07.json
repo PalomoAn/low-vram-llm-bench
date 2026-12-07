@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "profile": 1,
+  "date": "2026-12-07",
+  "hardware": {
+    "cpu": "AMD Ryzen 5 2500U with Radeon Vega Mobile Gfx",
+    "ram_gb": 14.5,
+    "os": "Fedora Linux 44 (Workstation Edition)",
+    "kernel": "7.3.3-200.fc44.x86_64",
+    "gpu": "Radeon RX 560X (laptop)",
+    "gpu_pci_id": "1002:67ef",
+    "vram_mb": 4096,
+    "power_cap_w": 35,
+    "gpu_driver": "mesa-vulkan-drivers-26.2.6-1.fc44.x86_64",
+    "form_factor": "laptop"
+  },
+  "software": {
+    "ollama": "ollama version is 0.40.19",
+    "magnitude": "0.3.19",
+    "kernel": "7.3.3-200.fc44.x86_64"
+  },
+  "results": [
+    {
+      "engine": "ollama",
+      "model": "Qwen3.5 4B",
+      "tier": "small",
+      "contexts": {
+        "1536": {
+          "runs": 2,
+          "failed": 0,
+          "decode_tps": 18.19,
+          "ttft_fresh_s": 19.95,
+          "ttft_cached_s": 0.23
+        },
+        "8192": {
+          "runs": 2,
+          "failed": 0,
+          "decode_tps": 16.88,
+          "ttft_fresh_s": 89.54,
+          "ttft_cached_s": 0.31
+        }
+      },
+      "quality_basic": {
+        "passed": 9,
+        "total": 10
+      },
+      "quality_hard": {
+        "passed": 1,
+        "total": 6
+      },
+      "cold_start_s": 4.01,
+      "idle_cpu_pct": 0.01,
+      "reasoning_rows": 0
+    },
+    {
+      "engine": "magnitude",
+      "model": "Qwen3.5 4B",
+      "tier": "small",
+      "contexts": {
+        "1536": {
+          "runs": 2,
+          "failed": 0,
+          "decode_tps": 12.95,
+          "ttft_fresh_s": 75.29,
+          "ttft_cached_s": 0.11
+        },
+        "8192": {
+          "runs": 2,
+          "failed": 2,
+          "decode_tps": null,
+          "ttft_fresh_s": null,
+          "ttft_cached_s": null
+        }
+      },
+      "quality_basic": {
+        "passed": 8,
+        "total": 10
+      },
+      "quality_hard": {
+        "passed": 1,
+        "total": 6
+      },
+      "cold_start_s": 58.75,
+      "idle_cpu_pct": 16.67,
+      "reasoning_rows": 0
+    }
+  ],
+  "note": "35 W power cap (the card overheats at the stock 60 W in this laptop); Docker services running"
+}

@@ -1,0 +1,221 @@
+{
+  "out_dir": "bench-results",
+  "ollama": {
+    "url": "http://127.0.0.1:11434",
+    "service": "ollama"
+  },
+  "magnitude": {
+    "url": "http://127.0.0.1:10100",
+    "api_key": null
+  },
+  "gpu": {
+    "_comment": "card: 'dgpu' (largest VRAM, the RX 560X), 'igpu' (smallest, Vega 8) or a sysfs path like /sys/class/drm/card1/device",
+    "card": "dgpu",
+    "label": "RX 560X 4 GB"
+  },
+  "thresholds": {
+    "ttft_s": 5.0,
+    "decode_tps": 8.0,
+    "cool_c": 60,
+    "cool_max_s": 120,
+    "abort_c": 90
+  },
+  "runs": 5,
+  "max_tokens": 256,
+  "baseline": {
+    "_comment": "prior = your posted numbers: [layers_on_gpu, tok/s]. Ollama 0.40.19, Fedora 44, kernel 7.3.3, Mesa 26.2.6, RX 560X (ollama/ollama#20114). Magnitude 0.3.19 has no qwen2 kernels, so its Qwen2.5 rows fail by design; the Qwen3.5 4B case (same GGUF on both engines) is the head-to-head.",
+    "cases": [
+      {
+        "label": "qwen2.5-coder 7B Q3_K_M",
+        "ollama_tag": "qwen2.5-coder:7b-instruct-q3_K_M",
+        "magnitude_id": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q3_K_M",
+        "layers_total": 29,
+        "ctx": [
+          2048,
+          4096,
+          8192
+        ],
+        "prior": {
+          "2048": {
+            "default": [
+              23,
+              8.9
+            ],
+            "num_gpu99": [
+              29,
+              13.3
+            ],
+            "fit256": [
+              29,
+              14.2
+            ]
+          },
+          "4096": {
+            "default": [
+              22,
+              8.5
+            ],
+            "num_gpu99": [
+              29,
+              13.1
+            ],
+            "fit256": [
+              29,
+              13.7
+            ]
+          },
+          "8192": {
+            "default": [
+              21,
+              8.0
+            ],
+            "num_gpu99": [
+              29,
+              13.0
+            ]
+          }
+        }
+      },
+      {
+        "label": "qwen2.5-coder 7B Q4_K_M",
+        "ollama_tag": "qwen2.5-coder:7b-instruct-q4_K_M",
+        "magnitude_id": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF:Q4_K_M",
+        "layers_total": 29,
+        "ctx": [
+          2048
+        ],
+        "prior": {
+          "2048": {
+            "default": [
+              18,
+              7.9
+            ],
+            "fit256": [
+              24,
+              10.6
+            ]
+          }
+        }
+      },
+      {
+        "label": "Qwen3.5 4B UD-IQ3_XXS",
+        "ollama_tag": "hf.co/unsloth/Qwen3.5-4B-GGUF:UD-IQ3_XXS",
+        "magnitude_id": "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XXS.gguf",
+        "layers_total": null,
+        "ctx": [
+          2048,
+          4096,
+          8192
+        ],
+        "prior": {}
+      }
+    ]
+  },
+  "quick": {
+    "_comment": "Phase 2 model: Qwen3.5 4B UD-IQ3_XXS, the same GGUF on both engines (Magnitude can't run Qwen2.5). Ollama options: best config from Phase 1.",
+    "ollama_tag": "hf.co/unsloth/Qwen3.5-4B-GGUF:UD-IQ3_XXS",
+    "ollama_options": {
+      "num_gpu": 99
+    },
+    "magnitude_id": "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XXS.gguf"
+  },
+  "ladder": {
+    "_comment": "Smallest first. null = not run on that engine. Magnitude: no qwen2 kernels; dense models must fit fully in VRAM (about 2.2 GB of weights here); only MoE models stream from RAM. Ollama 35B-A3B is null to avoid an OOM next to Docker. Gemma 4 26B-A4B was left out: it fits on Magnitude only when RAM happens to be free.",
+    "contexts": [
+      1536,
+      4096,
+      8192
+    ],
+    "ollama_options": {},
+    "models": [
+      {
+        "label": "Qwen2.5-Coder 1.5B",
+        "ollama_tag": "qwen2.5-coder:1.5b",
+        "magnitude_id": null,
+        "size_gb": 1.0
+      },
+      {
+        "label": "Qwen2.5-Coder 3B",
+        "ollama_tag": "qwen2.5-coder:3b",
+        "magnitude_id": null,
+        "size_gb": 1.9
+      },
+      {
+        "label": "Qwen3.5 4B",
+        "ollama_tag": "hf.co/unsloth/Qwen3.5-4B-GGUF:UD-IQ3_XXS",
+        "magnitude_id": "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XXS.gguf",
+        "size_gb": 1.95
+      },
+      {
+        "label": "Qwen2.5-Coder 7B Q4_K_M",
+        "ollama_tag": "qwen2.5-coder:7b-instruct-q4_K_M",
+        "magnitude_id": null,
+        "size_gb": 4.7
+      },
+      {
+        "label": "LFM2.5 8B-A1B",
+        "ollama_tag": "hf.co/LiquidAI/LFM2.5-8B-A1B-GGUF:Q4_K_M",
+        "magnitude_id": "hf:LiquidAI/LFM2.5-8B-A1B-GGUF/LFM2.5-8B-A1B-Q4_K_M.gguf",
+        "size_gb": 5.16
+      },
+      {
+        "label": "Gemma 4 12B",
+        "ollama_tag": "hf.co/unsloth/gemma-4-12b-it-GGUF:Q4_K_M",
+        "magnitude_id": null,
+        "size_gb": 7.1
+      },
+      {
+        "label": "Qwen3.6 35B-A3B",
+        "ollama_tag": null,
+        "magnitude_id": "hf:unsloth/Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ2_M.gguf",
+        "size_gb": 11.5
+      }
+    ]
+  },
+  "agent": {
+    "_comment": "Phase 6: OpenCode on 4 scratch tasks. Qwen3.5 4B is the largest tool-calling model that runs fully on GPU on both engines here. command: ./opencode-run wrapper, because OpenCode 1.19.6 takes its directory from $PWD, not the process cwd (it passes --version through). reasoningEffort none disables Qwen3.5 thinking (keyed by served model name); title agent disabled; external_directory denied (the default 'ask' gets auto-rejected in `opencode run` and ends the session).",
+    "models": [
+      {
+        "label": "Qwen3.5 4B",
+        "ollama_tag": "hf.co/unsloth/Qwen3.5-4B-GGUF:UD-IQ3_XXS",
+        "magnitude_id": "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XXS.gguf"
+      }
+    ],
+    "attempts": 3,
+    "timeout_min": 15,
+    "ollama_num_ctx": 16384,
+    "context_limit": 32768,
+    "output_limit": 8192,
+    "command": [
+      "./opencode-run"
+    ],
+    "schema": "auto",
+    "extra_config": {
+      "agent": {
+        "title": {
+          "disable": true
+        }
+      },
+      "provider": {
+        "bench": {
+          "models": {
+            "hf.co-unsloth-Qwen3.5-4B-GGUF-UD-IQ3_XXS-ctx16k": {
+              "options": {
+                "reasoningEffort": "none"
+              }
+            },
+            "hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XXS.gguf": {
+              "options": {
+                "reasoningEffort": "none"
+              }
+            }
+          }
+        }
+      },
+      "permission": {
+        "external_directory": "deny"
+      }
+    },
+    "proxy_port": 18080
+  }
+}

@@ -1,0 +1,15 @@
+#!/bin/sh
+# Wrapper used by bench_engines.py (agent.command in bench_config.json).
+# OpenCode 1.19.6 takes its working directory from $PWD, but bench_engines.py only sets the
+# process cwd (the scratch task folder), so $PWD is reset to the real directory first.
+# `--version` is passed through so the script records the OpenCode version and picks the config schema.
+if [ "${1:-}" = "--version" ]; then
+    exec opencode --version
+fi
+PWD="$(pwd -P)"
+export PWD
+# Keep the agent's prompt free of config files and skills from other tools in $HOME, and
+# keep startup offline and update-free so every attempt sees the same OpenCode.
+export OPENCODE_DISABLE_CLAUDE_CODE=1 OPENCODE_DISABLE_EXTERNAL_SKILLS=1
+export OPENCODE_DISABLE_AUTOUPDATE=1 OPENCODE_DISABLE_MODELS_FETCH=1
+exec opencode run "$@"

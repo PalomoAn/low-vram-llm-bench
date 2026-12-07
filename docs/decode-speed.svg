@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 450" width="780" height="450" role="img" aria-labelledby="t d">
+<style>
+  .bg{fill:#ffffff} .t1{fill:#191919} .t2{fill:#666666} .grid{stroke:#e4e4e4} .axis{stroke:#bdbdbd}
+  .s1{fill:#257de0} .s2{fill:#f47230} .thr{stroke:#191919}
+  .halo{paint-order:stroke;stroke:#ffffff;stroke-width:5px;stroke-linejoin:round}
+  @media (prefers-color-scheme: dark){
+    .bg{fill:#191919} .t1{fill:#efefef} .t2{fill:#9c9c9c} .grid{stroke:#2e2e2e} .axis{stroke:#4a4a4a}
+    .s1{fill:#338ced} .s2{fill:#e76624} .thr{stroke:#efefef}
+    .halo{stroke:#191919}
+  }
+  text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+</style>
+<title id="t">Decode speed by model and engine</title>
+<desc id="d">Median tokens per second at a 1.5k-token prompt on an RX 560X 4 GB capped at 35 W, Ollama vs Magnitude.</desc>
+<rect class="bg" width="780" height="450" rx="8"/>
+<text class="t1" x="24" y="34" font-size="18" font-weight="600">Decode speed, Ollama vs Magnitude</text>
+<text class="t2" x="24" y="56" font-size="13">RX 560X 4 GB laptop, GPU capped at 35 W, thinking off. Median tok/s at a 1.5k-token prompt; higher is better.</text>
+<rect class="s1" x="24" y="72" width="12" height="12" rx="2"/>
+<text class="t1" x="42" y="82" font-size="13">Ollama</text>
+<rect class="s2" x="134" y="72" width="12" height="12" rx="2"/>
+<text class="t1" x="152" y="82" font-size="13">Magnitude</text>
+<line class="axis" x1="200.0" y1="100" x2="200.0" y2="378" stroke-width="1"/>
+<text class="t2" x="200.0" y="396" font-size="12" text-anchor="middle">0</text>
+<line class="grid" x1="255.0" y1="100" x2="255.0" y2="378" stroke-width="1"/>
+<text class="t2" x="255.0" y="396" font-size="12" text-anchor="middle">5</text>
+<line class="grid" x1="310.0" y1="100" x2="310.0" y2="378" stroke-width="1"/>
+<text class="t2" x="310.0" y="396" font-size="12" text-anchor="middle">10</text>
+<line class="grid" x1="365.0" y1="100" x2="365.0" y2="378" stroke-width="1"/>
+<text class="t2" x="365.0" y="396" font-size="12" text-anchor="middle">15</text>
+<line class="grid" x1="420.0" y1="100" x2="420.0" y2="378" stroke-width="1"/>
+<text class="t2" x="420.0" y="396" font-size="12" text-anchor="middle">20</text>
+<line class="grid" x1="475.0" y1="100" x2="475.0" y2="378" stroke-width="1"/>
+<text class="t2" x="475.0" y="396" font-size="12" text-anchor="middle">25</text>
+<line class="grid" x1="530.0" y1="100" x2="530.0" y2="378" stroke-width="1"/>
+<text class="t2" x="530.0" y="396" font-size="12" text-anchor="middle">30</text>
+<text class="t2" x="365.0" y="414" font-size="12" text-anchor="middle">tokens per second</text>
+<line class="thr" x1="288.0" y1="94" x2="288.0" y2="378" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.6"/>
+<text class="t2" x="294.0" y="96" font-size="12">usable: 8 tok/s</text>
+<text class="t1" x="188" y="123.0" font-size="13" text-anchor="end" font-weight="500">Qwen2.5-Coder 3B</text>
+<text class="t2" x="188" y="139.0" font-size="12" text-anchor="end">1.9 GB file</text>
+<path class="s1" d="M201.0,108 H478.6 Q482.6,108 482.6,112 V120 Q482.6,124 478.6,124 H201.0 Z"><title>Qwen2.5-Coder 3B, Ollama: 25.7 tok/s</title></path>
+<text class="halo" x="488.6" y="121" font-size="12"><tspan class="t1" font-weight="600">25.7</tspan><tspan class="t2" dx="8">ok up to 8k context</tspan></text>
+<text class="t2 halo" x="206.0" y="139" font-size="12" font-style="italic">Magnitude: not tested</text>
+<text class="t1" x="188" y="177.0" font-size="13" text-anchor="end" font-weight="500">Qwen3.5 4B</text>
+<text class="t2" x="188" y="193.0" font-size="12" text-anchor="end">1.95 GB file</text>
+<path class="s1" d="M201.0,162 H393.7 Q397.7,162 397.7,166 V174 Q397.7,178 393.7,178 H201.0 Z"><title>Qwen3.5 4B, Ollama: 18.0 tok/s</title></path>
+<text class="halo" x="403.7" y="175" font-size="12"><tspan class="t1" font-weight="600">18.0</tspan><tspan class="t2" dx="8">ok up to 8k context</tspan></text>
+<path class="s2" d="M201.0,180 H338.7 Q342.7,180 342.7,184 V192 Q342.7,196 338.7,196 H201.0 Z"><title>Qwen3.5 4B, Magnitude: 13.0 tok/s</title></path>
+<text class="halo" x="348.7" y="193" font-size="12"><tspan class="t1" font-weight="600">13.0</tspan><tspan class="t2" dx="8">1 of 3 runs fail at 4k</tspan></text>
+<text class="t1" x="188" y="231.0" font-size="13" text-anchor="end" font-weight="500">Qwen2.5-Coder 7B Q4_K_M</text>
+<text class="t2" x="188" y="247.0" font-size="12" text-anchor="end">4.7 GB file</text>
+<path class="s1" d="M201.0,216 H280.8 Q284.8,216 284.8,220 V228 Q284.8,232 280.8,232 H201.0 Z"><title>Qwen2.5-Coder 7B Q4_K_M, Ollama: 7.7 tok/s</title></path>
+<text class="halo" x="290.8" y="229" font-size="12"><tspan class="t1" font-weight="600">7.7</tspan><tspan class="t2" dx="8">ok up to 8k context</tspan></text>
+<text class="t2 halo" x="206.0" y="247" font-size="12" font-style="italic">Magnitude: not tested</text>
+<text class="t1" x="188" y="285.0" font-size="13" text-anchor="end" font-weight="500">LFM2.5 8B-A1B</text>
+<text class="t2" x="188" y="301.0" font-size="12" text-anchor="end">5.16 GB file</text>
+<text class="t2 halo" x="206.0" y="283" font-size="12" font-style="italic">Ollama: not tested</text>
+<path class="s2" d="M201.0,288 H399.6 Q403.6,288 403.6,292 V300 Q403.6,304 399.6,304 H201.0 Z"><title>LFM2.5 8B-A1B, Magnitude: 18.5 tok/s</title></path>
+<text class="halo" x="409.6" y="301" font-size="12"><tspan class="t1" font-weight="600">18.5</tspan><tspan class="t2" dx="8">fails at 8k context</tspan></text>
+<text class="t1" x="188" y="339.0" font-size="13" text-anchor="end" font-weight="500">Qwen3.6 35B-A3B</text>
+<text class="t2" x="188" y="355.0" font-size="12" text-anchor="end">12.4 GB file</text>
+<path class="s1" d="M201.0,324 H301.8 Q305.8,324 305.8,328 V336 Q305.8,340 301.8,340 H201.0 Z"><title>Qwen3.6 35B-A3B, Ollama: 9.6 tok/s</title></path>
+<text class="halo" x="311.8" y="337" font-size="12"><tspan class="t1" font-weight="600">9.6</tspan><tspan class="t2" dx="8">ok up to 8k context</tspan></text>
+<path class="s2" d="M201.0,342 H260.0 Q264.0,342 264.0,346 V354 Q264.0,358 260.0,358 H201.0 Z"><title>Qwen3.6 35B-A3B, Magnitude: 5.8 tok/s</title></path>
+<text class="halo" x="270.0" y="355" font-size="12"><tspan class="t1" font-weight="600">5.8</tspan><tspan class="t2" dx="8">fails at 4k context</tspan></text>
+<text class="t2" x="24" y="438" font-size="11">Source: results.jsonl (ladder phase, 3+ runs per bar). Bars past 30 tok/s are clipped.</text>
+</svg>
