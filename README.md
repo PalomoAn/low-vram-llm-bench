@@ -326,6 +326,7 @@ to ask before touching the system, and which failures are expected.
 | `GUIDE.md` | Practical guide for 4 GB AMD laptop GPUs |
 | `AGENTS.md` | Step-by-step instructions for reproducing the run with a coding agent |
 | `submissions/`, `LEADERBOARD.md` | Results from other machines, and the table built from them |
+| `.github/workflows/submissions.yml` | Checks submission pull requests; rebuilds the leaderboard after a merge |
 | `results/` | Report, raw data (including every coding answer) and metadata of the run described here |
 | `LICENSE` | MIT |
 
