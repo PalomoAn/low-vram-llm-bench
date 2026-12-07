@@ -34,6 +34,7 @@ between tests.
 | `lib-gpu.sh` | Finds the AMD GPU with the most VRAM (override: `GPU_CARD=cardN`). |
 | `opencode-run` | Wrapper that gives OpenCode a clean environment for the agent phase. |
 | `magnitude-repro.py` | Minimal reproduction of the Magnitude long-prompt failure. |
+| `tests/` | Harness tests, no GPU needed: `python3 -m unittest discover -s tests`. Run them after changing `bench_engines.py`. |
 | `results/` | The original run's report and raw data. |
 
 Results of a new run go to `bench-results/` (git-ignored). `results.jsonl` is append-only;

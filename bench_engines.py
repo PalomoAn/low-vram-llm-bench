@@ -181,16 +181,98 @@ def extract_code(text):
         return max(blocks, key=len)
     return text
 
+# =============================================================== sandbox for model-written code
+# Model-written code (quality answers, agent-edited repos) runs in the strongest sandbox available:
+#   bwrap   - read-only system, empty $HOME, only the work folder writable, no network, own PIDs
+#   unshare - no network only
+#   none    - resource limits only
+# Every level also gets limits on memory, CPU time and file size, and the whole process group is
+# killed on timeout. Override with BENCH_SANDBOX=bwrap|unshare|none.
+# On native Windows the level is always 'none' and there are no resource limits: only the timeout,
+# which kills the whole process tree. Use WSL2 for the full sandbox.
+SANDBOX_MEM_MB = 2048
+WINDOWS = os.name == "nt"
+_sandbox_level = None
+
+def sandbox_level():
+    global _sandbox_level
+    if _sandbox_level is None and WINDOWS:
+        _sandbox_level = "none"
+        print("  note: on native Windows, model-written code runs with a timeout only, no sandbox "
+              "(run under WSL2 for the full sandbox)", file=sys.stderr)
+    if _sandbox_level is None:
+        want = os.environ.get("BENCH_SANDBOX")
+        for level in ([want] if want else ["bwrap", "unshare", "none"]):
+            if level == "none" or (have(level) and _sandbox_run(["true"], tempfile.gettempdir(), 10, level=level)[0] == 0):
+                _sandbox_level = level
+                break
+        else:
+            raise SystemExit(f"BENCH_SANDBOX={want} doesn't work on this machine")
+        if _sandbox_level != "bwrap":
+            print(f"  note: model-written code runs with sandbox level '{_sandbox_level}' "
+                  "(install bubblewrap for a read-only system and a hidden home folder)", file=sys.stderr)
+    return _sandbox_level
+
+def _limits(cpu_s, mem_mb):
+    import resource
+    def apply():
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_s, cpu_s + 1))
+        resource.setrlimit(resource.RLIMIT_AS, (mem_mb * 2**20,) * 2)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (64 * 2**20,) * 2)
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    return apply
+
+def _sandbox_run(cmd, cwd, timeout, env=None, level=None, mem_mb=SANDBOX_MEM_MB):
+    """Run cmd in cwd under the sandbox. Returns (returncode, stdout, stderr); returncode None = timeout."""
+    level = level or sandbox_level()
+    cwd = os.path.realpath(cwd)
+    if level == "bwrap":
+        prefix = ["bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+                  "--tmpfs", os.path.expanduser("~"), "--tmpfs", "/run"]
+        exe_dir = os.path.dirname(os.path.realpath(sys.executable))
+        for d in sorted({sys.prefix, sys.base_prefix, exe_dir}):  # a Python under $HOME stays visible
+            prefix += ["--ro-bind", d, d]
+        prefix += ["--bind", cwd, cwd, "--chdir", cwd, "--unshare-net", "--unshare-pid",
+                   "--unshare-ipc", "--die-with-parent", "--new-session", "--"]
+    elif level == "unshare":
+        prefix = ["unshare", "--map-root-user", "--net", "--"]
+    else:
+        prefix = []
+    if WINDOWS:
+        group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    else:
+        group = {"start_new_session": True, "preexec_fn": _limits(int(timeout) + 1, mem_mb)}
+    p = subprocess.Popen(prefix + cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         encoding="utf-8", errors="replace", **group)
+    try:
+        out, err = p.communicate(timeout=timeout)
+        return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        # Kill the whole group/tree, so a child the code started can't outlive the test.
+        if WINDOWS:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+        else:
+            try:
+                os.killpg(p.pid, 9)
+            except ProcessLookupError:
+                pass
+        p.communicate()
+        return None, "", ""
+
 def run_quality_test(code, tests, timeout=10):
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "solution.py")
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(code + "\n\n# --- hidden tests ---\n" + tests + "\nprint('ALL_TESTS_PASSED')\n")
-        try:
-            r = subprocess.run([sys.executable, "-I", path], cwd=d, capture_output=True, text=True,
-                               timeout=timeout, env={"PATH": "/usr/bin:/bin", "HOME": d})
-        except subprocess.TimeoutExpired:
+        if WINDOWS:  # Python on Windows can't start without SYSTEMROOT
+            env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", r"C:\Windows"), "PATH": os.environ.get("PATH", ""),
+                   "USERPROFILE": d, "TEMP": d, "TMP": d}
+        else:
+            env = {"PATH": "/usr/bin:/bin", "HOME": d}
+        rc, out, err = _sandbox_run([sys.executable, "-I", "-X", "utf8", path], d, timeout, env=env)
+        if rc is None:
             return False, "timeout"
+        r = subprocess.CompletedProcess([], rc, out, err)
         if "ALL_TESTS_PASSED" in r.stdout:
             return True, ""
         err = (r.stderr.strip().splitlines() or ["no output"])[-1]
@@ -504,6 +586,7 @@ class MagnitudeEngine(Engine):
             resp = self._post(f"{self.url}/inference/v1/chat/completions", body, headers)
         except urllib.error.HTTPError as e:
             msg = e.read().decode("utf-8", "replace")
+            e.close()
             if "reasoning" not in msg.lower():
                 raise urllib.error.HTTPError(e.url, e.code, e.reason, e.headers, io.BytesIO(msg.encode()))
             # Model can't disable reasoning (e.g. LFM2.5): retry without the field.
@@ -1104,14 +1187,14 @@ AGENT_REFERENCE_FIXES = {  # used only by the self-check (`agent --self-check`)
 def write_task(dirpath, task):
     os.makedirs(dirpath, exist_ok=True)
     for name, content in task["files"].items():
-        with open(os.path.join(dirpath, name), "w") as f:
+        with open(os.path.join(dirpath, name), "w", encoding="utf-8") as f:
             f.write(content)
 
 def run_task_test(dirpath, test_file, timeout=30):
-    try:
-        r = subprocess.run([sys.executable, "-s", "-E", test_file], cwd=dirpath, capture_output=True, text=True, timeout=timeout)
-    except subprocess.TimeoutExpired:
+    rc, out, err = _sandbox_run([sys.executable, "-s", "-E", "-X", "utf8", test_file], dirpath, timeout)
+    if rc is None:
         return False, "test timeout"
+    r = subprocess.CompletedProcess([], rc, out, err)
     if r.returncode == 0 and "OK" in r.stdout:
         return True, ""
     return False, ((r.stderr.strip().splitlines() or ["no output"])[-1])[:200]
@@ -1981,7 +2064,8 @@ def phase_leaderboard(args):
     good, bad = [], []
     for p in files:
         try:
-            s = json.load(open(p))
+            with open(p) as fh:
+                s = json.load(fh)
         except (OSError, json.JSONDecodeError) as e:
             bad.append((p, [f"not valid JSON: {e}"])); continue
         try:

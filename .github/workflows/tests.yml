@@ -1,0 +1,32 @@
+name: Tests
+
+# Tests for the harness itself: submission checks, leaderboard, result store, stream parsing
+# against fake engine servers, and the sandbox for model-written code. No GPU or engine needed.
+
+on:
+  pull_request:
+    paths:
+      - "bench_engines.py"
+      - "tests/**"
+      - "submissions/**"
+  push:
+    branches: [main]
+    paths:
+      - "bench_engines.py"
+      - "tests/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unittest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the tests
+        # The sandbox uses the strongest level the runner allows; tests that need a stronger one skip.
+        run: python3 -m unittest discover -s tests -v

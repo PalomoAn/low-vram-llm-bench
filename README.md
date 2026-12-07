@@ -151,8 +151,8 @@ indentation, or an answer cut off at the token limit, which the report now names
   `amdgpu: ring gfx timeout, but soft recovered` during every long prefill, and only while
   Magnitude runs: its GPU jobs take longer than the driver allows on this slow card. This is
   independent of temperature. A minimal reproduction is in `magnitude-repro.py`; the bug report to Magnitude is in preparation.
-- **Prefill on Magnitude is slow** on this card: about 11 tokens/s, against roughly 140 tokens/s
-  for Ollama on the same model.
+- **Prefill on Magnitude is slow** on this card: 16–22 tokens/s for Qwen3.5 4B, against 78–94
+  tokens/s for Ollama on the same GGUF (prompt tokens divided by the time to first token).
 - **Magnitude has no Qwen2.5 kernels** in 0.3.19, so Qwen3.5 4B (same GGUF on both engines) is
   the head-to-head model.
 - **Ollama's prompt cache works for Qwen3.5**: a 4,100-token prompt took 47.8 s the first time
@@ -271,7 +271,7 @@ every test here.
 ## Running it
 
 Requirements: Python 3 (standard library only), Ollama and/or Magnitude running locally, OpenCode for the agent
-phase. Both engines must use the same GPU. `setup` lists the device Ollama used, read from its
+phase, and preferably bubblewrap (`bwrap`) to sandbox model-written code (see below). Both engines must use the same GPU. `setup` lists the device Ollama used, read from its
 log; on a machine with two GPUs, pin them with `GGML_VK_VISIBLE_DEVICES` (Ollama) and
 `MESA_VK_DEVICE_SELECT` (Magnitude). In the run described here, Ollama picked the RX 560X on its
 own and wasn't pinned.
@@ -311,17 +311,49 @@ refuses to write it if it contains your username, hostname, a home path, an IP o
 address, and saves it to `submissions/`. Check the file, then open a pull request that adds only
 that file.
 
-The coding tasks run the model's Python code on your machine, with a 10 s limit, a reduced
-environment and a temporary folder, but no sandbox. Run `standard` in a VM or container if that
-concerns you.
+The coding tasks run the model's Python code on your machine, inside the strongest sandbox
+available. With [bubblewrap](https://github.com/containers/bubblewrap) installed (`bwrap`, packaged
+by most distributions), the code sees a read-only system and an empty home folder, can write only
+to its temporary folder, and has no network. Without it, `unshare` still removes the network.
+Every level limits memory (2 GB), CPU time and file size, and kills leftover processes on
+timeout. The script prints which level it used; `BENCH_SANDBOX=bwrap|unshare|none` forces one.
+The agent phase is different: OpenCode runs the model's shell commands itself, outside this
+sandbox, so run that phase in a VM or container if that concerns you. On native Windows there is
+no sandbox, only the timeout; use WSL2 (below).
 
 A GitHub Action checks the pull request: the file must be new, named
 `submissions/<name>.json`, pass the same privacy check and have plausible values and plain-text names; the check's
 summary shows the leaderboard with your entry. After the merge, the action rebuilds
 [LEADERBOARD.md](LEADERBOARD.md), so don't edit it yourself.
 
-Temperature and power readings currently work on AMD GPUs under Linux only; speed and coding
-results work wherever Ollama or Magnitude runs.
+Temperature and power readings currently work on AMD GPUs under Linux only, so on other GPUs
+there is no 90 °C safety stop. Speed and coding results work on any Linux machine with Ollama or
+Magnitude, including WSL2.
+
+### On Windows: use WSL2
+
+The script reads hardware details from Linux (`/proc`, `/sys`) and doesn't run natively on
+Windows yet: `submit` would refuse to write the file. Under WSL2 it works unchanged, and NVIDIA
+GPUs are available there.
+
+1. In PowerShell: `wsl --install` (installs Ubuntu; restart if asked), then open Ubuntu.
+2. Check the GPU is visible: `nvidia-smi` should list your card. If it doesn't, update the
+   Windows NVIDIA driver; don't install a Linux driver inside WSL.
+3. **Quit Ollama for Windows** if you have it (tray icon > Quit). Otherwise two Ollama servers
+   compete for port 11434 and the GPU.
+4. Install Ollama inside Ubuntu: `curl -fsSL https://ollama.com/install.sh | sh`. Optionally
+   Magnitude too (`curl -fsSL https://magnitude.dev/install.sh | sh`, then `magnitude serve`);
+   it supports Linux with NVIDIA, though it hasn't been tested under WSL2 here. Without it, add
+   `--skip-magnitude`.
+5. Get the repo inside Ubuntu (not under `/mnt/c`, which is much slower), then run the
+   standard profile:
+
+```bash
+sudo apt install -y git bubblewrap     # bubblewrap sandboxes the model-written code
+git clone https://github.com/PalomoAn/low-vram-llm-bench && cd low-vram-llm-bench
+python3 bench_engines.py standard --pull --big    # --big: the 35B too; ~15 GB of downloads in total
+python3 bench_engines.py submit --gpu-name "RTX 4090"   # your card's exact model
+```
 
 Using a coding agent? Point it at [AGENTS.md](AGENTS.md): it lists the preflight checks, what
 to ask before touching the system, and which failures are expected.
@@ -339,11 +371,13 @@ to ask before touching the system, and which failures are expected.
 | `lib-gpu.sh` | Finds the discrete AMD GPU (override with `GPU_CARD=cardN`) |
 | `opencode-run` | Wrapper that gives OpenCode a clean, reproducible environment |
 | `magnitude-repro.py` | Minimal reproduction of the Magnitude long-prompt failures |
+| `tests/` | Tests for the harness (no GPU needed): `python3 -m unittest discover -s tests` |
 | `make_chart.py` | Draws `docs/decode-speed.svg` from a `results.jsonl` |
 | `GUIDE.md` | Practical guide for 4 GB AMD laptop GPUs |
 | `AGENTS.md` | Step-by-step instructions for reproducing the run with a coding agent |
 | `submissions/`, `LEADERBOARD.md` | Results from other machines, and the table built from them |
 | `.github/workflows/submissions.yml` | Checks submission pull requests; rebuilds the leaderboard after a merge |
+| `.github/workflows/tests.yml` | Runs the tests on pull requests and pushes |
 | `results/` | Report, raw data (including every coding answer) and metadata of the run described here |
 | `LICENSE` | MIT |
 
