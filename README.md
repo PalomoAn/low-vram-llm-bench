@@ -139,7 +139,7 @@ indentation, or an answer cut off at the token limit, which the report now names
 - **On Magnitude the same file hangs at a 4k-token prompt.** The log shows
   `radv/amdgpu: Not enough memory for command submission`, then nothing: the GPU idles, no error
   is returned, and the stream stays open until the client gives up. Up to 1.5k tokens it works
-  at 6–8 tok/s.
+  at 6–8 tok/s. Reported as [magnitudedev/magnitude#396](https://github.com/magnitudedev/magnitude/issues/396).
 - **The hard tasks separate the models; the basic ones don't.** Every model scored 7–10 on the
   basic set. On the hard set the small models solved 0–2 of 6, the 35B 6 of 6 on Ollama and 4 of
   6 on Magnitude (same weights; one answer had a broken indent, one a logic error).
@@ -150,7 +150,8 @@ indentation, or an answer cut off at the token limit, which the report now names
   `sampling distribution is nonfinite`, sometimes `device lost`. The kernel logs
   `amdgpu: ring gfx timeout, but soft recovered` during every long prefill, and only while
   Magnitude runs: its GPU jobs take longer than the driver allows on this slow card. This is
-  independent of temperature. A minimal reproduction is in `magnitude-repro.py`; the bug report to Magnitude is in preparation.
+  independent of temperature. A minimal reproduction is in `magnitude-repro.py`; reported as
+  [magnitudedev/magnitude#395](https://github.com/magnitudedev/magnitude/issues/395).
 - **Prefill on Magnitude is slow** on this card: 16–22 tokens/s for Qwen3.5 4B, against 78–94
   tokens/s for Ollama on the same GGUF (prompt tokens divided by the time to first token).
 - **Magnitude has no Qwen2.5 kernels** in 0.3.19, so Qwen3.5 4B (same GGUF on both engines) is
@@ -393,7 +394,7 @@ to ask before touching the system, and which failures are expected.
   has to be reported separately.
 - **Question the first explanation.** Magnitude's failures looked like heat; the kernel log
   showed driver timeouts, even at 78 °C and even during successful requests.
-- **Failures are results** when they're reproducible and explained. They became a bug report.
+- **Failures are results** when they're reproducible and explained. They became two bug reports ([#395](https://github.com/magnitudedev/magnitude/issues/395), [#396](https://github.com/magnitudedev/magnitude/issues/396)).
 - **Test the assumption, not just the hypothesis.** I assumed Ollama couldn't run the 35B on
   4 GB and almost wrote that down as a finding. Running it anyway turned the conclusion around.
 - **Easy tests hide differences.** Three models scored 8–10 on the basic tasks; the hard set was
