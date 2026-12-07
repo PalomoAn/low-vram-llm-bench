@@ -1,0 +1,87 @@
+name: Submissions
+
+# Pull requests: check that a submission PR only adds result files, and that every file passes
+# validation and the privacy check. Pushes to main: rebuild LEADERBOARD.md from submissions/.
+
+on:
+  pull_request:
+    paths:
+      - "submissions/**"
+      - "bench_engines.py"
+  push:
+    branches: [main]
+    paths:
+      - "submissions/**"
+      - "bench_engines.py"
+  workflow_dispatch:
+
+concurrency:
+  group: submissions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: A submission PR only adds new JSON files in submissions/
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          changes=$(git diff --name-status "$BASE" "$HEAD")
+          echo "$changes"
+          if ! echo "$changes" | grep -q $'\tsubmissions/'; then
+            echo "No submission files in this PR, nothing to check here."; exit 0
+          fi
+          bad=$(echo "$changes" | grep -vE $'^A\tsubmissions/[a-z0-9-]+\\.json$' || true)
+          if [ -n "$bad" ]; then
+            echo "::error::A submission PR should only add new files named submissions/<name>.json (lowercase, digits, dashes). Not allowed here:"
+            echo "$bad"
+            exit 1
+          fi
+          for f in $(echo "$changes" | cut -f2); do
+            size=$(stat -c %s "$f")
+            if [ "$size" -gt 51200 ]; then
+              echo "::error file=$f::$f is $size bytes; a submission is a few KB. Use the file written by 'bench_engines.py submit'."
+              exit 1
+            fi
+          done
+
+      - name: Validate all submissions and build the leaderboard
+        run: |
+          python3 bench_engines.py leaderboard --strict --leaderboard-out "$RUNNER_TEMP/LEADERBOARD.md"
+          {
+            echo "## Leaderboard with this PR"
+            echo
+            cat "$RUNNER_TEMP/LEADERBOARD.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  rebuild:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Rebuild LEADERBOARD.md
+        run: python3 bench_engines.py leaderboard --strict
+
+      - name: Commit if it changed
+        run: |
+          if git diff --quiet -- LEADERBOARD.md; then
+            echo "LEADERBOARD.md is up to date."; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add LEADERBOARD.md
+          git commit -m "Rebuild leaderboard"
+          git push

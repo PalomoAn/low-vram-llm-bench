@@ -297,9 +297,11 @@ python3 bench_engines.py submit --gpu-name "Radeon RX 560X (laptop)" --note "35 
 `standard` runs the 4B at 1.5k and 8k context (a fresh and a cached run each), all 16 coding
 tasks, and a cold start plus 2 minutes of idle. `submit` prints a summary of medians and counts,
 refuses to write it if it contains your username, hostname, a home path, an IP or an email
-address, and saves it to `submissions/`. Check the file, then open a pull request that adds it.
-[LEADERBOARD.md](LEADERBOARD.md) is rebuilt from all submissions with
-`python3 bench_engines.py leaderboard`, which also rejects implausible values.
+address, and saves it to `submissions/`. Check the file, then open a pull request that adds only
+that file. A GitHub Action checks the pull request: the file must be new, named
+`submissions/<name>.json`, pass the same privacy check and have plausible values; the check's
+summary shows the leaderboard with your entry. After the merge, the action rebuilds
+[LEADERBOARD.md](LEADERBOARD.md), so don't edit it yourself.
 
 Temperature and power readings currently work on AMD GPUs under Linux only; speed and coding
 results work wherever Ollama or Magnitude runs.

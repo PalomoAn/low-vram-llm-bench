@@ -1839,7 +1839,9 @@ def privacy_problems(text):
     """Anything in a submission that could identify the person or machine."""
     import getpass, socket
     found = []
-    for label, needle in (("username", getpass.getuser()), ("hostname", socket.gethostname().split(".")[0])):
+    # On CI the username and hostname are the runner's, not the submitter's: skip those two checks there.
+    local = [] if os.environ.get("GITHUB_ACTIONS") else [("username", getpass.getuser()), ("hostname", socket.gethostname().split(".")[0])]
+    for label, needle in local:
         if needle and len(needle) > 2 and re.search(re.escape(needle), text, re.I):
             found.append(f"{label} '{needle}'")
     if re.search(r"/home/|/Users/|[A-Za-z]:\\\\Users", text):
