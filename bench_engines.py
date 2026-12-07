@@ -1740,6 +1740,19 @@ STANDARD_PROFILE = {
 }
 SUBMISSION_SCHEMA = 1
 SAFE_TEXT = r"[\w .,:()+/-]{1,120}"
+
+def clean_text(v):
+    """Make a collected name fit SAFE_TEXT: 'Intel(R) Core(TM) i7 CPU @ 2.20GHz', '[Navi 48]', 'Pop!_OS'."""
+    if not isinstance(v, str):
+        return v
+    return re.sub(r"\s+", " ", re.sub(r"[^\w .,:()+/-]", " ", v)).strip()[:120] or None
+
+def clean_version(v):
+    """The version number from an engine's --version output, which may include warnings on other lines."""
+    if not isinstance(v, str):
+        return v
+    m = re.findall(r"\d+(?:\.\d+)+(?:[-+][\w.]+)?", v)
+    return m[-1] if m else clean_text(v)
 LAPTOP_CHASSIS = {"8", "9", "10", "14", "31", "32"}  # SMBIOS chassis types for portables
 
 def hardware_info(card):
@@ -1845,9 +1858,11 @@ def standard_summary(store):
             ent["reasoning_rows"] = sum(1 for r in lad if (r.get("reasoning_chunks") or 0) > 0)
             out.append(ent)
     vs = meta.get("versions", {})
+    hw = {k: clean_text(v) for k, v in meta["hardware"].items()}
     return {"schema": SUBMISSION_SCHEMA, "profile": meta["profile"],
-            "date": meta["started"][:10], "hardware": meta["hardware"],
-            "software": {"ollama": vs.get("ollama"), "magnitude": vs.get("magnitude"), "kernel": vs.get("kernel")},
+            "date": meta["started"][:10], "hardware": hw,
+            "software": {"ollama": clean_version(vs.get("ollama")), "magnitude": clean_version(vs.get("magnitude")),
+                         "kernel": clean_text(vs.get("kernel"))},
             "results": out}
 
 def privacy_problems(text):
@@ -1871,7 +1886,7 @@ def privacy_problems(text):
 def phase_submit(args, store):
     s = standard_summary(store)
     if args.gpu_name:
-        s["hardware"]["gpu"] = args.gpu_name[:80]
+        s["hardware"]["gpu"] = clean_text(args.gpu_name)[:80]
     if args.note:
         s["note"] = args.note[:500]
     text = json.dumps(s, indent=2)
@@ -1912,15 +1927,19 @@ def validate_submission(s):
     for k in ("vram_mb", "ram_gb", "power_cap_w"):
         v = hw.get(k)
         need(num(v) and (v is None or 0 < v < 10**6), f"hardware.{k} is implausible: {v!r}")
-    # Free-text fields end up in LEADERBOARD.md: plain names only, no Markdown or HTML.
+    # Fields shown in LEADERBOARD.md: plain names only, no Markdown or HTML. `submit` cleans them.
     sw = s.get("software")
     if not need(sw is None or isinstance(sw, dict), "software must be an object"):
         sw = {}
-    texts = [(f"hardware.{k}", hw.get(k)) for k in ("gpu", "cpu", "os", "kernel", "gpu_pci_id", "gpu_driver", "form_factor")]
-    texts += [(f"software.{k}", v) for k, v in (sw or {}).items()]
-    for where, v in texts:
+    shown = [("hardware.gpu", hw.get("gpu")), ("hardware.form_factor", hw.get("form_factor"))]
+    shown += [(f"software.{k}", v) for k, v in (sw or {}).items()]
+    for where, v in shown:
         need(v is None or (isinstance(v, str) and re.fullmatch(SAFE_TEXT, v)),
              f"{where} may only contain letters, digits, spaces and . , : ( ) + / _ - (max 120 characters): {v!r}")
+    # The rest isn't shown, only stored: text of a sane length is enough.
+    for k in ("cpu", "os", "kernel", "gpu_pci_id", "gpu_driver"):
+        v = hw.get(k)
+        need(v is None or (isinstance(v, str) and len(v) <= 200), f"hardware.{k} must be text of at most 200 characters")
     need(s.get("note") is None or (isinstance(s.get("note"), str) and len(s["note"]) <= 500 and not re.search(r"[|<>\[\]`]", s["note"])),
          "note must be text of at most 500 characters without | < > [ ] or `")
     res = s.get("results")

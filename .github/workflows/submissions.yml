@@ -77,17 +77,20 @@ jobs:
 
       - name: Commit if it changed
         run: |
-          if git diff --quiet -- LEADERBOARD.md; then
-            echo "LEADERBOARD.md is up to date."; exit 0
-          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add LEADERBOARD.md
-          git commit -m "Rebuild leaderboard"
-          # Another merge may have landed while this ran: rebase onto it and retry.
-          # (With branch protection on main, allow github-actions to push or this step fails.)
+          # If main moved while this ran, start over from the new main and rebuild, instead of
+          # rebasing (a hand-edited LEADERBOARD.md would stop a rebase on a conflict).
+          # With branch protection on main, allow github-actions to push or this step fails.
           for i in 1 2 3; do
+            if git diff --quiet -- LEADERBOARD.md; then
+              echo "LEADERBOARD.md is up to date."; exit 0
+            fi
+            git add LEADERBOARD.md
+            git commit -m "Rebuild leaderboard"
             git push && exit 0
-            git pull --rebase origin main
+            git fetch origin main
+            git reset --hard origin/main
+            python3 bench_engines.py leaderboard --strict
           done
           exit 1
