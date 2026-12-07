@@ -1,6 +1,6 @@
 # Magnitude vs Ollama — benchmark report
 
-_Generated 2026-12-07 12:25. GPU target: RX 560X 4 GB (`dgpu`)._
+_Generated 2026-12-07 14:42. GPU target: RX 560X 4 GB (`dgpu`)._
 
 ## Measurement conditions
 
@@ -33,12 +33,12 @@ _Generated 2026-12-07 12:25. GPU target: RX 560X 4 GB (`dgpu`)._
 | version mesa | mesa-vulkan-drivers-26.2.6-1.fc44.x86_64<br>mesa-vulkan-drivers-26.2.6-1.fc44.i686 |
 | ollama API | up |
 | magnitude API | up |
-| ollama service env | Environment=PATH=(redacted)|
-| ollama Vulkan | not set in unit env - check how Vulkan is enabled |
-| ollama GPU pinning | not pinned (set GGML_VK_VISIBLE_DEVICES via systemd override) |
+| ollama service env | Environment=PATH=(redacted) |
+| ollama GPU pinning | not pinned in the unit env (see the device Ollama actually used below) |
+| ollama devices used (log) | Vulkan0 (AMD Radeon RX Graphics (RADV POLARIS11)) |
 | journal readable | yes |
 | magnitude config | mentions update setting: autoDownloadUpdates |
-| magnitude hardware | Nitro AN515-42 · AMD Ryzen 5 2500U with Radeon Vega Mobile Gfx<br>  Linux · x86-64 · CPU inference on 4 cores, 8 logical CPUs<br>  15 GB system memory<br><br>AMD Radeon RX Graphics (RADV POLARIS11)<br>  3.8 GB VRAM · Vulkan acceleration · in use<br><br>Memory<br>  System memory<br>  4.6 GB / 15 GB used<br>  Free          9.9 GB<br>  AMD Radeon RX Graphics (RADV POLARIS11) · GPU 1<br>  Current memory usage is unavailable.<br><br>Current model<br>  None |
+| magnitude hardware | AMD Ryzen 5 2500U with Radeon Vega Mobile Gfx<br>  Linux · x86-64 · CPU inference on 4 cores, 8 logical CPUs<br>  15 GB system memory<br><br>AMD Radeon RX Graphics (RADV POLARIS11)<br>  3.8 GB VRAM · Vulkan acceleration · in use<br><br>Memory<br>  System memory<br>  6.1 GB / 15 GB used<br>  Free          8.4 GB<br>  AMD Radeon RX Graphics (RADV POLARIS11) · GPU 1<br>  Current memory usage is unavailable.<br><br>Current model<br>  None |
 | opencode | 1.19.6 |
 | docker | readable |
 
@@ -136,7 +136,7 @@ Change: magnitude models drafter hf:unsloth/Qwen3.5-4B-GGUF/Qwen3.5-4B-UD-IQ3_XX
 | ollama | 42.06 | 0.27 | 155.80x | yes | 15.7 | 16.1 | 16.1 |
 | magnitude | — | — | —x | yes | 7.3 | 8.3 | 7.9 |
 
-Magnitude vs Ollama output at temperature 0: **different** (expected if the GGUF or chat template differ; check output quality in Phase 4)
+Magnitude vs Ollama output at temperature 0: **different** (expected: even with the same GGUF, the engines use different kernels and sampling code, so only each engine's own runs should match; check output quality in Phase 4)
 
 **NO-GO** — Magnitude vs Ollama: single-request speed: -54%, 3-request throughput: -51%. (GO = ≥15% better on at least one.)
 
@@ -207,6 +207,8 @@ _OpenCode: 1.19.6 (config schema v1). Each attempt starts from a fresh copy of t
 _Later-step TTFT much lower than step-1 TTFT means the engine is reusing the cached prompt prefix between agent steps. Logs: `agent-logs/`._
 
 ## Verdict
+
+_Only models that pass the usability check (decode and TTFT thresholds at the first ladder context) are considered here; a model that scores higher but fails that check doesn't appear._
 
 - **ollama:** Qwen3.6 35B-A3B — 16/16 quality tasks
 - **magnitude:** LFM2.5 8B-A1B — 10/16 quality tasks

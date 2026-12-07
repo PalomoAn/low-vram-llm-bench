@@ -61,12 +61,12 @@
       "Environment=PATH=(redacted)"
     ],
     [
-      "ollama Vulkan",
-      "not set in unit env - check how Vulkan is enabled"
+      "ollama GPU pinning",
+      "not pinned in the unit env (see the device Ollama actually used below)"
     ],
     [
-      "ollama GPU pinning",
-      "not pinned (set GGML_VK_VISIBLE_DEVICES via systemd override)"
+      "ollama devices used (log)",
+      "Vulkan0 (AMD Radeon RX Graphics (RADV POLARIS11))"
     ],
     [
       "journal readable",
@@ -78,7 +78,7 @@
     ],
     [
       "magnitude hardware",
-      "\nNitro AN515-42 \u00b7 AMD Ryzen 5 2500U with Radeon Vega Mobile Gfx\n  Linux \u00b7 x86-64 \u00b7 CPU inference on 4 cores, 8 logical CPUs\n  15 GB system memory\n\nAMD Radeon RX Graphics (RADV POLARIS11)\n  3.8 GB VRAM \u00b7 Vulkan acceleration \u00b7 in use\n\nMemory\n  System memory\n  4.6 GB / 15 GB used\n  Free          9.9 GB\n  AMD Radeon RX Graphics (RADV POLARIS11) \u00b7 GPU 1\n  Current memory usage is unavailable.\n\nCurrent model\n  None"
+      "\nAMD Ryzen 5 2500U with Radeon Vega Mobile Gfx\n  Linux \u00b7 x86-64 \u00b7 CPU inference on 4 cores, 8 logical CPUs\n  15 GB system memory\n\nAMD Radeon RX Graphics (RADV POLARIS11)\n  3.8 GB VRAM \u00b7 Vulkan acceleration \u00b7 in use\n\nMemory\n  System memory\n  6.1 GB / 15 GB used\n  Free          8.4 GB\n  AMD Radeon RX Graphics (RADV POLARIS11) \u00b7 GPU 1\n  Current memory usage is unavailable.\n\nCurrent model\n  None"
     ],
     [
       "opencode",

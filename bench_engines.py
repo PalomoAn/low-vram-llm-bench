@@ -691,6 +691,14 @@ def maybe_pull(args, engine_name, model):
     return {"seconds": round(time.time() - t0, 1), "tail": out[-300:]}
 
 # =============================================================== phases
+def strip_machine_names(text):
+    """Remove the laptop/desktop product name and vendor (DMI), which identify the machine more than needed."""
+    for f in ("product_name", "product_family", "product_version", "board_name"):
+        name = sh(f"cat /sys/class/dmi/id/{f} 2>/dev/null").strip()
+        if len(name) > 3 and not name.lower().startswith(("to be filled", "default", "system product")):
+            text = re.sub(re.escape(name) + r"\s*(·\s*)?", "", text)
+    return text
+
 def phase_setup(cfg, args, store):
     print("== Phase 0: setup checks (read-only) ==")
     lines = []
@@ -716,9 +724,12 @@ def phase_setup(cfg, args, store):
     add("magnitude API", "up" if mg.healthy() else f"DOWN at {mg.url} (start: tmux new -s mag 'magnitude serve')")
     if have("systemctl"):
         env = sh(f"systemctl show {ol.service} -p Environment")
+        env = re.sub(r"\bPATH=\S+", "PATH=(redacted)", env)  # PATH holds home paths
         add("ollama service env", env or "(none)")
-        add("ollama Vulkan", "enabled" if "VULKAN" in env.upper() else "not set in unit env - check how Vulkan is enabled")
-        add("ollama GPU pinning", "GGML_VK_VISIBLE_DEVICES set" if "GGML_VK_VISIBLE_DEVICES" in env else "not pinned (set GGML_VK_VISIBLE_DEVICES via systemd override)")
+        add("ollama GPU pinning", "GGML_VK_VISIBLE_DEVICES set" if "GGML_VK_VISIBLE_DEVICES" in env
+            else "not pinned in the unit env (see the device Ollama actually used below)")
+        used = sorted(set(re.findall(r"using device (\S+ \(.+?\)) \([0-9a-fA-F:.]+\)", sh(f"journalctl -u {ol.service} --no-pager -n 5000 2>/dev/null | grep 'using device'"))))
+        add("ollama devices used (log)", "; ".join(used) if used else "none in the recent log (load a model, then rerun setup)")
     j = sh(f"journalctl -u {ol.service} -n 1 --no-pager 2>&1")
     add("journal readable", "yes" if "No journal files" not in j and "Permission" not in j and not j.startswith("(failed") else f"no ({j[:80]}) - layer counts will be empty")
     cfgp = os.path.expanduser("~/.magnitude/config.json")
@@ -728,7 +739,7 @@ def phase_setup(cfg, args, store):
     else:
         add("magnitude config", "not found (~/.magnitude/config.json)")
     if have("magnitude"):
-        add("magnitude hardware", "\n" + sh("magnitude hardware"))
+        add("magnitude hardware", "\n" + strip_machine_names(sh("magnitude hardware")))
     add("opencode", sh("opencode --version") if have("opencode") else "not installed (only needed for Phase 6)")
     add("docker", "readable" if docker_restarts() is not None else "not readable (container restart check disabled)")
     store.meta("setup", lines)
@@ -1497,7 +1508,8 @@ def build_report(cfg, store):
             o, m = summary["ollama"], summary["magnitude"]
             same = o["texts"] and m["texts"] and o["texts"][0] == m["texts"][0]
             L.append(f"\nMagnitude vs Ollama output at temperature 0: **{'identical' if same else 'different'}**"
-                     + (" (expected if the GGUF or chat template differ; check output quality in Phase 4)" if not same else ""))
+                     + (" (expected: even with the same GGUF, the engines use different kernels and sampling code, so only"
+                        " each engine's own runs should match; check output quality in Phase 4)" if not same else ""))
             wins = []
             def gain(a, bb, invert=False):
                 if not a or not bb: return None
@@ -1663,6 +1675,8 @@ def build_report(cfg, store):
     # ---- verdict
     if lad:
         L.append("## Verdict\n")
+        L.append("_Only models that pass the usability check (decode and TTFT thresholds at the first ladder context) "
+                 "are considered here; a model that scores higher but fails that check doesn't appear._\n")
         th, ctx0 = cfg["thresholds"], cfg["ladder"]["contexts"][0]
         winners = {}
         for e in ("ollama", "magnitude"):
@@ -1725,6 +1739,7 @@ STANDARD_PROFILE = {
     ],
 }
 SUBMISSION_SCHEMA = 1
+SAFE_TEXT = r"[\w .,:()+/-]{1,120}"
 LAPTOP_CHASSIS = {"8", "9", "10", "14", "31", "32"}  # SMBIOS chassis types for portables
 
 def hardware_info(card):
@@ -1846,7 +1861,8 @@ def privacy_problems(text):
             found.append(f"{label} '{needle}'")
     if re.search(r"/home/|/Users/|[A-Za-z]:\\\\Users", text):
         found.append("a home-directory path")
-    if re.search(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", text):
+    octet = r"(?:25[0-5]|2[0-4]\d|1?\d?\d)"
+    if re.search(rf"(?<![\w.-]){octet}(?:\.{octet}){{3}}(?![\w.-])", text):
         found.append("an IP address")
     if re.search(r"[\w.+-]+@[\w-]+\.[\w.]+", text):
         found.append("an email address")
@@ -1882,23 +1898,56 @@ def validate_submission(s):
     def need(cond, msg):
         if not cond:
             err.append(msg)
+        return cond
+    def num(v):
+        return v is None or (isinstance(v, (int, float)) and not isinstance(v, bool))
+    if not need(isinstance(s, dict), "the file must contain a JSON object"):
+        return err
     need(s.get("schema") == SUBMISSION_SCHEMA, f"schema must be {SUBMISSION_SCHEMA}")
     need(s.get("profile") == STANDARD_PROFILE["version"], f"profile must be {STANDARD_PROFILE['version']} (rerun `standard` with the current version)")
     need(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(s.get("date", ""))) is not None, "date must be YYYY-MM-DD")
-    hw = s.get("hardware") or {}
-    need(isinstance(hw, dict) and hw.get("gpu"), "hardware.gpu is missing")
+    hw = s.get("hardware")
+    if not need(isinstance(hw, dict) and hw.get("gpu"), "hardware.gpu is missing"):
+        hw = {}
     for k in ("vram_mb", "ram_gb", "power_cap_w"):
         v = hw.get(k)
-        need(v is None or (isinstance(v, (int, float)) and 0 < v < 10**6), f"hardware.{k} is implausible: {v}")
+        need(num(v) and (v is None or 0 < v < 10**6), f"hardware.{k} is implausible: {v!r}")
+    # Free-text fields end up in LEADERBOARD.md: plain names only, no Markdown or HTML.
+    sw = s.get("software")
+    if not need(sw is None or isinstance(sw, dict), "software must be an object"):
+        sw = {}
+    texts = [(f"hardware.{k}", hw.get(k)) for k in ("gpu", "cpu", "os", "kernel", "gpu_pci_id", "gpu_driver", "form_factor")]
+    texts += [(f"software.{k}", v) for k, v in (sw or {}).items()]
+    for where, v in texts:
+        need(v is None or (isinstance(v, str) and re.fullmatch(SAFE_TEXT, v)),
+             f"{where} may only contain letters, digits, spaces and . , : ( ) + / _ - (max 120 characters): {v!r}")
+    need(s.get("note") is None or (isinstance(s.get("note"), str) and len(s["note"]) <= 500 and not re.search(r"[|<>\[\]`]", s["note"])),
+         "note must be text of at most 500 characters without | < > [ ] or `")
     res = s.get("results")
-    need(isinstance(res, list) and res, "results is empty")
+    if not need(isinstance(res, list) and res, "results is empty"):
+        res = []
     known = {m["label"] for m in STANDARD_PROFILE["models"] + STANDARD_PROFILE["big"]}
-    for i, r in enumerate(res or []):
+    for i, r in enumerate(res):
         where = f"results[{i}]"
+        if not need(isinstance(r, dict), f"{where} must be an object"):
+            continue
+        n_before, cs = len(err), r.get("contexts") or {}
+        need(isinstance(cs, dict) and all(isinstance(c, dict) for c in cs.values()), f"{where}.contexts must map contexts to objects")
+        for k in ("cold_start_s", "idle_cpu_pct"):
+            need(num(r.get(k)), f"{where}.{k} must be a number")
+        for tset in QUALITY_SETS:
+            q = r.get(f"quality_{tset}") or {}
+            need(isinstance(q, dict) and all(isinstance(q.get(k, 0), int) for k in ("passed", "total")),
+                 f"{where}.quality_{tset} must hold whole numbers")
+        if len(err) > n_before:
+            continue
         need(r.get("engine") in ("ollama", "magnitude"), f"{where}.engine must be ollama or magnitude")
         need(r.get("model") in known, f"{where}.model is not part of the profile: {r.get('model')}")
-        for ctx, c in (r.get("contexts") or {}).items():
+        for ctx, c in cs.items():
             d, tf, tc = c.get("decode_tps"), c.get("ttft_fresh_s"), c.get("ttft_cached_s")
+            if not need(all(num(x) for x in (d, tf, tc)) and all(isinstance(c.get(k) or 0, int) for k in ("runs", "failed")),
+                        f"{where} @{ctx}: values must be numbers"):
+                continue
             need(d is None or 0 < d < 1000, f"{where} @{ctx}: decode_tps {d} is implausible")
             need(tf is None or 0 <= tf < 7200, f"{where} @{ctx}: ttft_fresh_s {tf} is implausible")
             need(tc is None or 0 <= tc < 7200, f"{where} @{ctx}: ttft_cached_s {tc} is implausible")
@@ -1916,7 +1965,10 @@ def phase_leaderboard(args):
             s = json.load(open(p))
         except (OSError, json.JSONDecodeError) as e:
             bad.append((p, [f"not valid JSON: {e}"])); continue
-        problems = validate_submission(s) + [f"contains {x}" for x in privacy_problems(json.dumps(s))]
+        try:
+            problems = validate_submission(s) + [f"contains {x}" for x in privacy_problems(json.dumps(s))]
+        except Exception as e:  # a shape the checks didn't anticipate: reject, don't crash the rebuild
+            problems = [f"could not be checked ({type(e).__name__}: {e})"]
         (bad if problems else good).append((p, problems if problems else s))
     L = ["# Leaderboard", "",
          f"Standard profile v{STANDARD_PROFILE['version']}: {', '.join(m['label'] for m in STANDARD_PROFILE['models'])} "
@@ -1928,6 +1980,8 @@ def phase_leaderboard(args):
          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     def f(x, nd=1):
         return "—" if x is None else f"{x:.{nd}f}"
+    def cell(x):
+        return str(x).replace("|", "\\|").replace("<", "&lt;")
     lines = []
     for p, s in good:
         hw, sw = s["hardware"], s.get("software", {})
@@ -1938,12 +1992,12 @@ def phase_leaderboard(args):
             ver = re.sub(r"^.*?version is\s*", "", str(sw.get(r["engine"]) or "?"))
             fails = sum((c.get("failed") or 0) for c in cs.values())
             lines.append((-(c1.get("decode_tps") or 0),
-                          f"| {hw.get('gpu')} | {f((hw.get('vram_mb') or 0) / 1024, 0) + ' GB' if hw.get('vram_mb') else '—'} | "
-                          f"{hw.get('form_factor') or '—'} | {str(hw['power_cap_w']) + ' W' if hw.get('power_cap_w') else '—'} | "
+                          f"| {cell(hw.get('gpu'))} | {f((hw.get('vram_mb') or 0) / 1024, 0) + ' GB' if hw.get('vram_mb') else '—'} | "
+                          f"{cell(hw.get('form_factor') or '—')} | {str(hw['power_cap_w']) + ' W' if hw.get('power_cap_w') else '—'} | "
                           f"{r['engine']} | {r['model']} | {f(c1.get('decode_tps'))} / {f(c8.get('decode_tps'))} | "
                           f"{f(c1.get('ttft_fresh_s'), 0)} / {f(c8.get('ttft_fresh_s'), 0)} | {fails} | "
                           f"{qb.get('passed', 0)}/{qb.get('total', 0)}, {qh.get('passed', 0)}/{qh.get('total', 0)} | "
-                          f"{ver[:40]} | [{os.path.basename(p)}]({os.path.relpath(p, os.path.dirname(os.path.abspath(args.leaderboard_out)))}) |"))
+                          f"{cell(ver[:40])} | [{os.path.basename(p)}]({os.path.relpath(p, os.path.dirname(os.path.abspath(args.leaderboard_out)))}) |"))
     L += [x for _, x in sorted(lines)] or ["| _no submissions yet_ |||||||||||| "]
     if bad:
         L += ["", "## Rejected", ""] + [f"- `{os.path.basename(p)}`: {'; '.join(e)}" for p, e in bad]

@@ -27,12 +27,18 @@ token of at most 5 s (no model reaches that on a fresh prompt on this card; see 
 |---|---|---|---|---|
 | Decode (1.5k context) | 18.0 tok/s | 12.9 tok/s | **9.6 tok/s** | 5.8 tok/s |
 | Fresh 1.5k-token prompt, first token | 20 s | 75 s | **47 s** | 90 s |
-| Largest context that worked | 8k | 8k (1 in 3 fail from 4k) | **8k** | 1.5k (hangs at 4k) |
+| Largest context that worked | 8k | 8k, but unreliable from 4k (see below) | **8k** | 1.5k (hangs at 4k) |
 | Coding tasks, basic (10) | 9 | 8 | **10** | 10 |
 | Coding tasks, hard (6) | 1 | 1 | **6** | 4 |
 | Coding agent (12 attempts) | 8 | 0 | not tested | not tested |
 | 20–60 min continuous load | 0 errors | 0 errors | **0 errors** | 0 errors |
 | Cold start / idle CPU | 10 s / 0.0 % | 57 s / 8.3 % | **22 s / 0.0 %** | 105 s / 9.9 % |
+
+The numbers above come from the full suite. The shorter standard-profile run of the same
+machine in [LEADERBOARD.md](LEADERBOARD.md) differs in places: Magnitude failed both of its 8k
+runs there (1 of 3 in the full suite), and Ollama's cold start was 4 s and Magnitude's idle CPU
+16.7 %, with Docker services running. Long-prompt
+failures on Magnitude are intermittent, so a short run can land on either side.
 
 Use the 4B for everyday work and agents; switch to the 35B for hard questions you can wait a
 minute for.
@@ -43,7 +49,7 @@ minute for.
 |---|---|
 | CPU / RAM | Ryzen 5 2500U, 16 GB DDR4 (shared with the iGPU) |
 | GPU under test | Radeon RX 560X 4 GB (Polaris 11), Vulkan via RADV |
-| Other GPU | Vega 8 iGPU, hidden from both engines |
+| Other GPU | Vega 8 iGPU, not used by either engine (checked in Ollama's log and `magnitude hardware`) |
 | OS | Fedora 44, kernel 7.3.3, Mesa 26.2.6 |
 | Engines | Ollama 0.40.19 (llama.cpp, Vulkan), Magnitude 0.3.19 (latest at the time, auto-update off) |
 | Agent | OpenCode 1.19.6 |
@@ -97,7 +103,9 @@ and the measured decode speed came out about **2× too high** (35 tok/s reported
 actual). The suite now disables thinking on both engines (`think: false` for Ollama,
 `reasoning_effort: "none"` for Magnitude) and starts the decode timer at the first token of any
 kind. Every row records `reasoning_chunks`; anything above 0 is flagged in the report. With
-thinking off, both engines return the same answer word for word at temperature 0.
+thinking off, each engine returns the same answer on every run at temperature 0. The two
+engines' answers differ from each other, which is expected: they use different kernels and
+sampling code even on the same GGUF.
 
 **3. Cool-down between runs.** Each run waits until CPU and GPU are below 60 °C (up to 5 min),
 so a run never starts on a GPU still hot from the previous one.
@@ -137,8 +145,9 @@ indentation, or an answer cut off at the token limit, which the report now names
   6 on Magnitude (same weights; one answer had a broken indent, one a logic error).
 - **Ollama reproduces my earlier numbers** with the default offload (7B Q3_K_M, 23/29 layers on
   the GPU, 8.8 tok/s at 2k context). Full offload (`num_gpu 99`) gives 10.5 tok/s at 35 W.
-- **Magnitude fails on prompts longer than about 2k tokens** on this GPU
-  (`sampling distribution is nonfinite`, sometimes `device lost`). The kernel logs
+- **Magnitude fails intermittently on prompts longer than about 2k tokens** on this GPU
+  (1 in 3 attempts for the 4B at 4k and 8k; the 35B hangs at 4k) with
+  `sampling distribution is nonfinite`, sometimes `device lost`. The kernel logs
   `amdgpu: ring gfx timeout, but soft recovered` during every long prefill, and only while
   Magnitude runs: its GPU jobs take longer than the driver allows on this slow card. This is
   independent of temperature. A minimal reproduction is in `magnitude-repro.py`; the bug report to Magnitude is in preparation.
@@ -209,7 +218,7 @@ rate limiter, and Semantic Versioning sort. Each test was checked against a corr
 typical wrong solution. One attempt per task, so a one-task difference is within noise.
 
 No model on this GPU answers a *fresh* 1.5k-token prompt within 5 s on either engine (Ollama
-16–38 s, Magnitude 43–75 s). Within one conversation, follow-up turns are fast thanks to the
+16–47 s, Magnitude 43–90 s). Within one conversation, follow-up turns are fast thanks to the
 prompt cache. LFM2.5 can't turn its reasoning off on Magnitude, so its decode numbers include
 reasoning tokens.
 
@@ -262,8 +271,10 @@ every test here.
 ## Running it
 
 Requirements: Python 3 (standard library only), Ollama and/or Magnitude running locally, OpenCode for the agent
-phase. Both engines should be pinned to the same GPU (`GGML_VK_VISIBLE_DEVICES` for Ollama,
-`MESA_VK_DEVICE_SELECT` for Magnitude).
+phase. Both engines must use the same GPU. `setup` lists the device Ollama used, read from its
+log; on a machine with two GPUs, pin them with `GGML_VK_VISIBLE_DEVICES` (Ollama) and
+`MESA_VK_DEVICE_SELECT` (Magnitude). In the run described here, Ollama picked the RX 560X on its
+own and wasn't pinned.
 
 ```bash
 python3 bench_engines.py init        # writes bench_config.json, edit the model IDs
@@ -298,8 +309,14 @@ python3 bench_engines.py submit --gpu-name "Radeon RX 560X (laptop)" --note "35 
 tasks, and a cold start plus 2 minutes of idle. `submit` prints a summary of medians and counts,
 refuses to write it if it contains your username, hostname, a home path, an IP or an email
 address, and saves it to `submissions/`. Check the file, then open a pull request that adds only
-that file. A GitHub Action checks the pull request: the file must be new, named
-`submissions/<name>.json`, pass the same privacy check and have plausible values; the check's
+that file.
+
+The coding tasks run the model's Python code on your machine, with a 10 s limit, a reduced
+environment and a temporary folder, but no sandbox. Run `standard` in a VM or container if that
+concerns you.
+
+A GitHub Action checks the pull request: the file must be new, named
+`submissions/<name>.json`, pass the same privacy check and have plausible values and plain-text names; the check's
 summary shows the leaderboard with your entry. After the merge, the action rebuilds
 [LEADERBOARD.md](LEADERBOARD.md), so don't edit it yourself.
 
