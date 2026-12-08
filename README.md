@@ -258,6 +258,55 @@ That places this laptop card between the RX 550 (53 / 10.2) and the RX 570 (226 
 scoreboard. Generation scales with the hardware; prompt processing is the weak spot, as in
 every test here.
 
+### llama.cpp MoE cache on a 4 GB Vulkan GPU
+
+llama.cpp added a GPU cache for MoE experts kept in system memory
+([#29887](https://github.com/ggml-org/llama.cpp/pull/29887),
+[#33698](https://github.com/ggml-org/llama.cpp/pull/33698),
+[docs](https://llama.app/docs/moe-cache)): with `-cmoe` the experts stay
+in RAM, and `--moe-cache-mib N` keeps the most used ones in VRAM for decoding. It isn't CUDA-only;
+it runs on Vulkan. Same 35B GGUF, `llama-server` at commit `0a59041`, 35 W, 8k context, 3 runs per
+cell, fresh (uncached) prompts, 128 output tokens. Setup, commands and cache statistics:
+[results/moe-cache-setup.md](results/moe-cache-setup.md); raw data:
+[results/moe-cache.jsonl](results/moe-cache.jsonl).
+
+| | llama-server args | Decode 1.5k / 4k | First token 1.5k / 4k | VRAM | Cache hit rate |
+|---|---|---|---|---|---|
+| Ollama (main run) | | 9.6 / 8.9 tok/s | 47 / 100 s | ~3 GB | |
+| A | default (`--fit`) | 8.0 / 7.7 tok/s | 30 / 86 s | 3.0 GB | |
+| B | `-cmoe` | 8.7 / 8.5 tok/s | 30 / 88 s | 1.8 GB | |
+| C | `-cmoe --moe-cache-mib 400 --moe-cache-cpu-share 1` | 8.2 / 8.3 tok/s | 30 / 88 s | 2.2 GB | 9 % |
+| D | `-cmoe --moe-cache-mib 600 --moe-cache-cpu-share 1` | 8.3 / 8.4 tok/s | 30 / 88 s | 2.4 GB | 13 % |
+| E | `-cmoe --moe-cache-mib 400 --moe-cache-cpu-share 0` | 5.1 / 5.2 tok/s | 30 / 89 s | 2.2 GB | 43 % |
+| **F** | **`-cmoe --moe-cache-mib 1728 --moe-cache-cpu-share 0.8`** | **10.8 / 10.8 tok/s** | **30 / 87 s** | 3.5 GB | 77 % |
+| G | `-cmoe --moe-cache-mib 1728 --moe-cache-cpu-share 0.95` | 10.5 / 11.6 tok/s | 29 / 85 s | 3.5 GB | 75 % |
+
+F is what llama.cpp's `scripts/moe-cache-tune.py` recommends on this machine (it predicted 10.5 tok/s);
+G is its fastest measured run. No errors, no thinking tokens, peak 76 °C.
+
+- **A small cache doesn't help.** 400–600 MiB hold 4–6 % of the 9.3 GB of experts. With
+  `--moe-cache-cpu-share 1` (C, D) the cache fills once and never changes, hits 9–13 % of the time,
+  and ends up slightly slower than plain `-cmoe`. With share 0 (E) every miss is uploaded over
+  PCIe: the hit rate rises to 43 %, but 127 GB crossed the bus during the test and decode drops by 40 %.
+- **A cache that fills the free VRAM does.** 1.7 GB (19 % of the experts) with share 0.8–0.95 hits
+  75–77 % of the time: **10.8 tok/s, 25 % faster than `-cmoe` and 35–40 % faster than llama.cpp's
+  default**, and above Ollama's 9.6 / 8.9 tok/s. F and G are within the run-to-run spread of each
+  other; the first request after loading is slower while the cache warms up.
+- **Default `--fit` is a poor use of the VRAM here.** It puts the experts of 5 layers on the GPU
+  permanently (A); using that VRAM, plus 0.5 GB more, as a cache (F) is 35–40 % faster.
+- **The cache doesn't speed up prompts.** Prompt processing stays at ~50 tok/s in every
+  configuration (large batches upload the experts they need either way). llama.cpp's first token
+  comes sooner than Ollama's (30 vs 47 s at 1.5k, 87 vs 100 s at 4k) with or without the cache.
+
+Conclusion: on a 4 GB card the MoE cache only pays off when it gets almost all of the VRAM left
+after the dense weights, and with most misses still computed on the CPU (share 0.8–0.95). Then
+`llama-server -cmoe --moe-cache-mib 1728 --moe-cache-cpu-share 0.8` is the fastest way found so far
+to run this 35B on this laptop, 12–21 % faster decoding than Ollama (whose numbers come
+from the main run, not from the same session) and a third less waiting for the first token at 1.5k.
+It leaves only ~0.5 GB of VRAM free, so nothing else can share the GPU. Run `moe-cache-tune.py` on
+your own machine rather than copying the numbers: the right size depends on the free VRAM and
+the context.
+
 ## How this differs from other benchmarks
 
 - **[LocalScore](https://github.com/cjpais/LocalScore)** and the llama.cpp scoreboards
@@ -372,6 +421,7 @@ to ask before touching the system, and which failures are expected.
 | `lib-gpu.sh` | Finds the discrete AMD GPU (override with `GPU_CARD=cardN`) |
 | `opencode-run` | Wrapper that gives OpenCode a clean, reproducible environment |
 | `magnitude-repro.py` | Minimal reproduction of the Magnitude long-prompt failures |
+| `moe-cache-bench.py` | llama-server configurations (MoE cache test): fresh prompts, speed, VRAM, RAM, temperature |
 | `tests/` | Tests for the harness (no GPU needed): `python3 -m unittest discover -s tests` |
 | `make_chart.py` | Draws `docs/decode-speed.svg` from a `results.jsonl` |
 | `GUIDE.md` | Practical guide for 4 GB AMD laptop GPUs |
@@ -416,6 +466,6 @@ to ask before touching the system, and which failures are expected.
 
 ## Next
 
-- llama.cpp's own `llama-server` as a third engine, with manual control over how many MoE
-  experts stay on the CPU.
+- llama.cpp's `llama-server` with the MoE cache as a full third engine (quality, soak, agent);
+  so far it was only measured for speed.
 - LM Studio, if there's interest.

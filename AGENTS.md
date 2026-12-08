@@ -34,6 +34,7 @@ between tests.
 | `lib-gpu.sh` | Finds the AMD GPU with the most VRAM (override: `GPU_CARD=cardN`). |
 | `opencode-run` | Wrapper that gives OpenCode a clean environment for the agent phase. |
 | `magnitude-repro.py` | Minimal reproduction of the Magnitude long-prompt failure. |
+| `moe-cache-bench.py` | Runs llama-server configurations (MoE cache test) with fresh prompts; see `results/moe-cache-setup.md`. |
 | `tests/` | Harness tests, no GPU needed: `python3 -m unittest discover -s tests`. Run them after changing `bench_engines.py`. |
 | `results/` | The original run's report and raw data. |
 
