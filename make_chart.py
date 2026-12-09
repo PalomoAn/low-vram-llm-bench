@@ -26,7 +26,9 @@ def load_models(here):
     return sorted(models, key=lambda m: m.get("size_gb") or 0)
 
 def summarize(rows, label, engine, contexts):
-    rs = [r for r in rows if r.get("phase") == "ladder" and r.get("label") == label and r.get("engine") == engine]
+    # Same rows as the report: Magnitude's extra drafter-off round is a separate experiment.
+    rs = [r for r in rows if r.get("phase") == "ladder" and r.get("label") == label and r.get("engine") == engine
+          and r.get("drafter", "auto") == "auto"]
     if not rs:
         return None
     ok = [r["decode_tps"] for r in rs if r.get("status") == "ok" and r.get("decode_tps") and r.get("target_ctx") == BASE_CTX]

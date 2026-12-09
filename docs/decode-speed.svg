@@ -45,8 +45,8 @@
 <text class="t2" x="188" y="193.0" font-size="12" text-anchor="end">1.95 GB file</text>
 <path class="s1" d="M201.0,162 H393.7 Q397.7,162 397.7,166 V174 Q397.7,178 393.7,178 H201.0 Z"><title>Qwen3.5 4B, Ollama: 18.0 tok/s</title></path>
 <text class="halo" x="403.7" y="175" font-size="12"><tspan class="t1" font-weight="600">18.0</tspan><tspan class="t2" dx="8">ok up to 8k context</tspan></text>
-<path class="s2" d="M201.0,180 H338.7 Q342.7,180 342.7,184 V192 Q342.7,196 338.7,196 H201.0 Z"><title>Qwen3.5 4B, Magnitude: 13.0 tok/s</title></path>
-<text class="halo" x="348.7" y="193" font-size="12"><tspan class="t1" font-weight="600">13.0</tspan><tspan class="t2" dx="8">1 of 3 runs fail at 4k</tspan></text>
+<path class="s2" d="M201.0,180 H338.3 Q342.3,180 342.3,184 V192 Q342.3,196 338.3,196 H201.0 Z"><title>Qwen3.5 4B, Magnitude: 12.9 tok/s</title></path>
+<text class="halo" x="348.3" y="193" font-size="12"><tspan class="t1" font-weight="600">12.9</tspan><tspan class="t2" dx="8">1 of 3 runs fail at 4k</tspan></text>
 <text class="t1" x="188" y="231.0" font-size="13" text-anchor="end" font-weight="500">Qwen2.5-Coder 7B Q4_K_M</text>
 <text class="t2" x="188" y="247.0" font-size="12" text-anchor="end">4.7 GB file</text>
 <path class="s1" d="M201.0,216 H280.8 Q284.8,216 284.8,220 V228 Q284.8,232 280.8,232 H201.0 Z"><title>Qwen2.5-Coder 7B Q4_K_M, Ollama: 7.7 tok/s</title></path>
@@ -55,8 +55,8 @@
 <text class="t1" x="188" y="285.0" font-size="13" text-anchor="end" font-weight="500">LFM2.5 8B-A1B</text>
 <text class="t2" x="188" y="301.0" font-size="12" text-anchor="end">5.16 GB file</text>
 <text class="t2 halo" x="206.0" y="283" font-size="12" font-style="italic">Ollama: not tested</text>
-<path class="s2" d="M201.0,288 H399.6 Q403.6,288 403.6,292 V300 Q403.6,304 399.6,304 H201.0 Z"><title>LFM2.5 8B-A1B, Magnitude: 18.5 tok/s</title></path>
-<text class="halo" x="409.6" y="301" font-size="12"><tspan class="t1" font-weight="600">18.5</tspan><tspan class="t2" dx="8">fails at 8k context</tspan></text>
+<path class="s2" d="M201.0,288 H402.8 Q406.8,288 406.8,292 V300 Q406.8,304 402.8,304 H201.0 Z"><title>LFM2.5 8B-A1B, Magnitude: 18.8 tok/s</title></path>
+<text class="halo" x="412.8" y="301" font-size="12"><tspan class="t1" font-weight="600">18.8</tspan><tspan class="t2" dx="8">fails at 8k context</tspan></text>
 <text class="t1" x="188" y="339.0" font-size="13" text-anchor="end" font-weight="500">Qwen3.6 35B-A3B</text>
 <text class="t2" x="188" y="355.0" font-size="12" text-anchor="end">12.4 GB file</text>
 <path class="s1" d="M201.0,324 H301.8 Q305.8,324 305.8,328 V336 Q305.8,340 301.8,340 H201.0 Z"><title>Qwen3.6 35B-A3B, Ollama: 9.6 tok/s</title></path>
