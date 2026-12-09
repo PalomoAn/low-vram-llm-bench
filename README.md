@@ -139,7 +139,8 @@ indentation, or an answer cut off at the token limit, which the report now names
 - **On Magnitude the same file hangs at a 4k-token prompt.** The log shows
   `radv/amdgpu: Not enough memory for command submission`, then nothing: the GPU idles, no error
   is returned, and the stream stays open until the client gives up. Up to 1.5k tokens it works
-  at 6–8 tok/s. Reported as [magnitudedev/magnitude#396](https://github.com/magnitudedev/magnitude/issues/396).
+  at 6–8 tok/s. Reported as [magnitudedev/magnitude#396](https://github.com/magnitudedev/magnitude/issues/396);
+  still hangs in 0.3.20 (see [Update: Magnitude 0.3.20](#update-magnitude-0320)).
 - **The hard tasks separate the models; the basic ones don't.** Every model scored 7–10 on the
   basic set. On the hard set the small models solved 0–2 of 6, the 35B 6 of 6 on Ollama and 4 of
   6 on Magnitude (same weights; one answer had a broken indent, one a logic error).
@@ -152,6 +153,7 @@ indentation, or an answer cut off at the token limit, which the report now names
   Magnitude runs: its GPU jobs take longer than the driver allows on this slow card. This is
   independent of temperature. A minimal reproduction is in `magnitude-repro.py`; reported as
   [magnitudedev/magnitude#395](https://github.com/magnitudedev/magnitude/issues/395).
+  Fixed in 0.3.20 as far as this test shows (see [Update: Magnitude 0.3.20](#update-magnitude-0320)).
 - **Prefill on Magnitude is slow** on this card: 16–22 tokens/s for Qwen3.5 4B, against 78–94
   tokens/s for Ollama on the same GGUF (prompt tokens divided by the time to first token).
 - **Magnitude has no Qwen2.5 kernels** in 0.3.19, so Qwen3.5 4B (same GGUF on both engines) is
@@ -272,7 +274,8 @@ cell, fresh (uncached) prompts, 128 output tokens. Setup, commands and cache sta
 
 | | llama-server args | Decode 1.5k / 4k | First token 1.5k / 4k | VRAM | Cache hit rate |
 |---|---|---|---|---|---|
-| Ollama (main run) | | 9.6 / 8.9 tok/s | 47 / 100 s | ~3 GB | |
+| Ollama 0.40.19, same session | | 10.3 / 10.2 tok/s | 29 / 84 s | 3.0 GB | |
+| Ollama, main run (12-06/07) | | 9.6 / 8.9 tok/s | 47 / 100 s | ~3 GB | |
 | A | default (`--fit`) | 8.0 / 7.7 tok/s | 30 / 86 s | 3.0 GB | |
 | B | `-cmoe` | 8.7 / 8.5 tok/s | 30 / 88 s | 1.8 GB | |
 | C | `-cmoe --moe-cache-mib 400 --moe-cache-cpu-share 1` | 8.2 / 8.3 tok/s | 30 / 88 s | 2.2 GB | 9 % |
@@ -284,28 +287,61 @@ cell, fresh (uncached) prompts, 128 output tokens. Setup, commands and cache sta
 F is what llama.cpp's `scripts/moe-cache-tune.py` recommends on this machine (it predicted 10.5 tok/s);
 G is its fastest measured run. No errors, no thinking tokens, peak 76 °C.
 
+The "same session" Ollama row was measured afterwards on the same day, under the same conditions
+(35 W, GPU kept awake, Docker stopped, 8k context, the same fresh prompts, thinking off, 3 runs)
+with [ollama-same-session.py](ollama-same-session.py); raw data:
+[results/ollama-same-session.jsonl](results/ollama-same-session.jsonl). Ollama has no
+`ignore_eos`, so its answers stopped after 61–78 tokens instead of 128, which if anything favours
+Ollama slightly. It is faster than in the main run, especially to the first token, probably because the
+power cap could silently reset during the main run (see [results/moe-cache-setup.md](results/moe-cache-setup.md)).
+The comparisons below use the same-session row.
+
 - **A small cache doesn't help.** 400–600 MiB hold 4–6 % of the 9.3 GB of experts. With
   `--moe-cache-cpu-share 1` (C, D) the cache fills once and never changes, hits 9–13 % of the time,
   and ends up slightly slower than plain `-cmoe`. With share 0 (E) every miss is uploaded over
   PCIe: the hit rate rises to 43 %, but 127 GB crossed the bus during the test and decode drops by 40 %.
 - **A cache that fills the free VRAM does.** 1.7 GB (19 % of the experts) with share 0.8–0.95 hits
   75–77 % of the time: **10.8 tok/s, 25 % faster than `-cmoe` and 35–40 % faster than llama.cpp's
-  default**, and above Ollama's 9.6 / 8.9 tok/s. F and G are within the run-to-run spread of each
+  default**, and about 5 % above Ollama's 10.3 / 10.2 tok/s. F and G are within the run-to-run spread of each
   other; the first request after loading is slower while the cache warms up.
 - **Default `--fit` is a poor use of the VRAM here.** It puts the experts of 5 layers on the GPU
   permanently (A); using that VRAM, plus 0.5 GB more, as a cache (F) is 35–40 % faster.
 - **The cache doesn't speed up prompts.** Prompt processing stays at ~50 tok/s in every
-  configuration (large batches upload the experts they need either way). llama.cpp's first token
-  comes sooner than Ollama's (30 vs 47 s at 1.5k, 87 vs 100 s at 4k) with or without the cache.
+  configuration (large batches upload the experts they need either way). The first token takes
+  as long on Ollama as on llama.cpp (29 vs 30 s at 1.5k, 84 vs 87 s at 4k).
 
 Conclusion: on a 4 GB card the MoE cache only pays off when it gets almost all of the VRAM left
 after the dense weights, and with most misses still computed on the CPU (share 0.8–0.95). Then
 `llama-server -cmoe --moe-cache-mib 1728 --moe-cache-cpu-share 0.8` is the fastest way found so far
-to run this 35B on this laptop, 12–21 % faster decoding than Ollama (whose numbers come
-from the main run, not from the same session) and a third less waiting for the first token at 1.5k.
-It leaves only ~0.5 GB of VRAM free, so nothing else can share the GPU. Run `moe-cache-tune.py` on
-your own machine rather than copying the numbers: the right size depends on the free VRAM and
-the context.
+to run this 35B on this laptop, but only by about 5 % over Ollama, which needs no tuning at all,
+and with no gain for the first token. llama.cpp's own default is 20–25 % slower than Ollama here.
+The cache leaves only ~0.5 GB of VRAM free, so nothing else can share the GPU. For most people
+Ollama is the simpler choice; if you want the last few percent, run `moe-cache-tune.py` on your
+own machine rather than copying the numbers: the right size depends on the free VRAM and the context.
+
+### Update: Magnitude 0.3.20
+
+Magnitude 0.3.20 (released 2026-12-08) lists fixes for spurious `device_lost` errors on Vulkan and
+for decode deadlocks with streamed MoE experts. I re-ran `magnitude-repro.py` the same day, at 35 W,
+two attempts per size (the second attempt reuses the cached prompt):
+
+| | 1k | 2k | 4k |
+|---|---|---|---|
+| Qwen3.5 4B, 0.3.19 | ok | intermittent `nonfinite` | intermittent `nonfinite` / `device lost` |
+| **Qwen3.5 4B, 0.3.20** | **ok, 11.7–12.6 tok/s** | **ok, 12.4 tok/s** | **ok, 11.9–12.0 tok/s** |
+| Qwen3.6 35B, 0.3.19 | ok (1.5k) | not run | hangs |
+| Qwen3.6 35B, 0.3.20 | ok | ok, 4.8–5.9 tok/s | **hangs** after the first token |
+
+- **#395 looks fixed**: 6 of 6 requests up to 4k tokens on the 4B, and the kernel logged ring
+  timeouts only during the first request after loading. Prefill is still slow (16–19 tok/s).
+- **#396 isn't**: the 35B returns its first token at 4k after 270 s, then stops. The GPU idles while
+  one CPU thread spins, waiting for expert data that the threads meant to deliver it never send
+  (stack samples are in the issue). The old `Not enough memory for command submission` message no
+  longer appears.
+- Speed on the 35B is unchanged: about 5–6 tok/s, half of Ollama's.
+- After an update, Magnitude recompiles and re-measures each model for several minutes; requests
+  in that window fail with `HTTP 409 memory_shortage`. Wait until `magnitude models list` shows
+  `Ready`.
 
 ## How this differs from other benchmarks
 
@@ -422,6 +458,7 @@ to ask before touching the system, and which failures are expected.
 | `opencode-run` | Wrapper that gives OpenCode a clean, reproducible environment |
 | `magnitude-repro.py` | Minimal reproduction of the Magnitude long-prompt failures |
 | `moe-cache-bench.py` | llama-server configurations (MoE cache test): fresh prompts, speed, VRAM, RAM, temperature |
+| `ollama-same-session.py` | The same prompts and measurements against Ollama, for a same-session comparison |
 | `tests/` | Tests for the harness (no GPU needed): `python3 -m unittest discover -s tests` |
 | `make_chart.py` | Draws `docs/decode-speed.svg` from a `results.jsonl` |
 | `GUIDE.md` | Practical guide for 4 GB AMD laptop GPUs |

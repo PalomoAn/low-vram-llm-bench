@@ -111,6 +111,8 @@ def stream(url, body, timeout, openai):
             resp = urllib.request.urlopen(req, timeout=timeout)
         else:
             return {"error": f"HTTP {e.code} {msg[:200]}", "e2e_s": time.perf_counter() - t0}
+    except (OSError, TimeoutError) as e:  # no response headers at all, e.g. queued behind a hung request
+        return {"error": f"no response: {type(e).__name__}: {e}"[:200], "e2e_s": time.perf_counter() - t0}
     try:
         with resp:
             for raw in resp:
