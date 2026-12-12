@@ -140,7 +140,8 @@ indentation, or an answer cut off at the token limit, which the report now names
   `radv/amdgpu: Not enough memory for command submission`, then nothing: the GPU idles, no error
   is returned, and the stream stays open until the client gives up. Up to 1.5k tokens it works
   at 6–8 tok/s. Reported as [magnitudedev/magnitude#396](https://github.com/magnitudedev/magnitude/issues/396);
-  still hangs in 0.3.20 (see [Update: Magnitude 0.3.20](#update-magnitude-0320)).
+  still hangs in 0.3.20. Since 0.3.23 it no longer hangs, but the first request after loading the
+  model often aborts instead (see [Update: Magnitude 0.3.23 and 0.3.28](#update-magnitude-0323-and-0328)).
 - **The hard tasks separate the models; the basic ones don't.** Every model scored 7–10 on the
   basic set. On the hard set the small models solved 0–2 of 6, the 35B 6 of 6 on Ollama and 4 of
   6 on Magnitude (same weights; one answer had a broken indent, one a logic error).
@@ -153,7 +154,7 @@ indentation, or an answer cut off at the token limit, which the report now names
   Magnitude runs: its GPU jobs take longer than the driver allows on this slow card. This is
   independent of temperature. A minimal reproduction is in `magnitude-repro.py`; reported as
   [magnitudedev/magnitude#395](https://github.com/magnitudedev/magnitude/issues/395).
-  Fixed in 0.3.20 as far as this test shows (see [Update: Magnitude 0.3.20](#update-magnitude-0320)).
+  Looks fixed for chat requests since 0.3.20 (see [Update: Magnitude 0.3.23 and 0.3.28](#update-magnitude-0323-and-0328)).
 - **Prefill on Magnitude is slow** on this card: 16–22 tokens/s for Qwen3.5 4B, against 78–94
   tokens/s for Ollama on the same GGUF (prompt tokens divided by the time to first token).
 - **Magnitude has no Qwen2.5 kernels** in 0.3.19, so Qwen3.5 4B (same GGUF on both engines) is
@@ -332,9 +333,9 @@ two attempts per size (the second attempt reuses the cached prompt):
 | Qwen3.6 35B, 0.3.19 | ok (1.5k) | not run | hangs |
 | Qwen3.6 35B, 0.3.20 | ok | ok, 4.8–5.9 tok/s | **hangs** after the first token |
 
-- **#395 looks fixed**: 6 of 6 requests up to 4k tokens on the 4B, and the kernel logged ring
+- **[#395](https://github.com/magnitudedev/magnitude/issues/395) looks fixed**: 6 of 6 requests up to 4k tokens on the 4B, and the kernel logged ring
   timeouts only during the first request after loading. Prefill is still slow (16–19 tok/s).
-- **#396 isn't**: the 35B returns its first token at 4k after 270 s, then stops. The GPU idles while
+- **[#396](https://github.com/magnitudedev/magnitude/issues/396) isn't**: the 35B returns its first token at 4k after 270 s, then stops. The GPU idles while
   one CPU thread spins, waiting for expert data that the threads meant to deliver it never send
   (stack samples are in the issue). The old `Not enough memory for command submission` message no
   longer appears.
@@ -342,6 +343,34 @@ two attempts per size (the second attempt reuses the cached prompt):
 - After an update, Magnitude recompiles and re-measures each model for several minutes; requests
   in that window fail with `HTTP 409 memory_shortage`. Wait until `magnitude models list` shows
   `Ready`.
+
+### Update: Magnitude 0.3.23 and 0.3.28
+
+Retested after the maintainers shipped fixes for both issues, at 35 W, with the model reloaded
+between rounds so the prompt cache doesn't help. The 0.3.28 runs used Mesa 26.2.8 (the main run
+above used 26.2.6), so for [#395](https://github.com/magnitudedev/magnitude/issues/395) it's not clear whether Magnitude or the driver update made the
+difference.
+
+| | 0.3.23 (2026-12-09) | 0.3.28 (2026-12-11) |
+|---|---|---|
+| Qwen3.5 4B, 1k / 2k / 4k | 6 of 6 ok, ~12 tok/s | 12 of 12 ok, 11.7–12.7 tok/s (only fits at 12K context) |
+| Qwen3.6 35B, failures | 4k aborted in 2 of 4 rounds; one `nonfinite` at 2k | first request after load aborted in 5 of 8 rounds; every later request ok (8 of 8) |
+| Qwen3.6 35B, speed when it works | 1.8–4.6 tok/s | 3.2–4.9 tok/s |
+| Ring timeouts during chat | 0 | 0 |
+
+- **[#395](https://github.com/magnitudedev/magnitude/issues/395) looks fixed for chat:** no `nonfinite`, no `device lost` and no ring timeouts in any chat
+  request on 0.3.28. The ring timeout did come back once outside chat: while 0.3.28 was
+  re-measuring the models right after the update, it hit two of them and a `device lost`. After a
+  restart the measuring finished cleanly.
+- **[#396](https://github.com/magnitudedev/magnitude/issues/396)'s hang is gone, but it left an abort behind,** reported as
+  [magnitudedev/magnitude#527](https://github.com/magnitudedev/magnitude/issues/527). The first
+  request after loading the 35B stalls a few decode steps in, waiting for expert data, and the
+  engine's watchdog kills the worker after ~16 s (`worker_exited`). The request after it has
+  worked every time, so a throwaway request after loading is a workaround. It happens with a 2k or
+  a 4k prompt first, with no ring timeouts and no memory pressure.
+- **The 4B no longer fits at 32K context** on the 4 GB card in 0.3.28 (it needs ~245 MB more);
+  12K and below fit. 0.3.27 fixed a memory-limit bug for Vulkan on Linux, which may explain it.
+- Speed is unchanged: ~12 tok/s for the 4B, 3–5 tok/s for the 35B.
 
 ## How this differs from other benchmarks
 
