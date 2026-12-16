@@ -1,5 +1,7 @@
 # low-vram-llm-bench
 
+[![Tests](https://github.com/PalomoAn/low-vram-llm-bench/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/PalomoAn/low-vram-llm-bench/actions/workflows/tests.yml)
+
 Can a newer inference engine get more out of an old 4 GB laptop GPU? This repo benchmarks
 **[Ollama](https://ollama.com)** against **[Magnitude](https://github.com/magnitudedev/magnitude)**
 on a Radeon RX 560X, from raw token speed and code quality up to a coding agent fixing real bugs.
