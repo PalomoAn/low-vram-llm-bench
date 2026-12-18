@@ -142,8 +142,8 @@ indentation, or an answer cut off at the token limit, which the report now names
   `radv/amdgpu: Not enough memory for command submission`, then nothing: the GPU idles, no error
   is returned, and the stream stays open until the client gives up. Up to 1.5k tokens it works
   at 6–8 tok/s. Reported as [magnitudedev/magnitude#396](https://github.com/magnitudedev/magnitude/issues/396);
-  still hangs in 0.3.20. Since 0.3.23 it no longer hangs, but the first request after loading the
-  model often aborts instead (see [Update: Magnitude 0.3.23 and 0.3.28](#update-magnitude-0323-and-0328)).
+  still hangs in 0.3.20. Since 0.3.23 it no longer hangs; the first request after loading then
+  often aborted instead, which is fixed since 0.3.33 (see [Update: Magnitude 0.3.35](#update-magnitude-0335)).
 - **The hard tasks separate the models; the basic ones don't.** Every model scored 7–10 on the
   basic set. On the hard set the small models solved 0–2 of 6, the 35B 6 of 6 on Ollama and 4 of
   6 on Magnitude (same weights; one answer had a broken indent, one a logic error).
@@ -156,7 +156,8 @@ indentation, or an answer cut off at the token limit, which the report now names
   Magnitude runs: its GPU jobs take longer than the driver allows on this slow card. This is
   independent of temperature. A minimal reproduction is in `magnitude-repro.py`; reported as
   [magnitudedev/magnitude#395](https://github.com/magnitudedev/magnitude/issues/395).
-  Looks fixed for chat requests since 0.3.20 (see [Update: Magnitude 0.3.23 and 0.3.28](#update-magnitude-0323-and-0328)).
+  Fixed in 0.3.27, per the maintainers (see [Update: Magnitude 0.3.23 and 0.3.28](#update-magnitude-0323-and-0328)
+  and [Update: Magnitude 0.3.35](#update-magnitude-0335)).
 - **Prefill on Magnitude is slow** on this card: 16–22 tokens/s for Qwen3.5 4B, against 78–94
   tokens/s for Ollama on the same GGUF (prompt tokens divided by the time to first token).
 - **Magnitude has no Qwen2.5 kernels** in 0.3.19, so Qwen3.5 4B (same GGUF on both engines) is
@@ -350,8 +351,9 @@ two attempts per size (the second attempt reuses the cached prompt):
 
 Retested after the maintainers shipped fixes for both issues, at 35 W, with the model reloaded
 between rounds so the prompt cache doesn't help. The 0.3.28 runs used Mesa 26.2.8 (the main run
-above used 26.2.6), so for [#395](https://github.com/magnitudedev/magnitude/issues/395) it's not clear whether Magnitude or the driver update made the
-difference.
+above used 26.2.6), so at the time it wasn't clear whether Magnitude or the driver update fixed
+[#395](https://github.com/magnitudedev/magnitude/issues/395). The maintainers later closed it as
+fixed in 0.3.27.
 
 | | 0.3.23 (2026-12-09) | 0.3.28 (2026-12-11) |
 |---|---|---|
@@ -368,11 +370,35 @@ difference.
   [magnitudedev/magnitude#527](https://github.com/magnitudedev/magnitude/issues/527). The first
   request after loading the 35B stalls a few decode steps in, waiting for expert data, and the
   engine's watchdog kills the worker after ~16 s (`worker_exited`). The request after it has
-  worked every time, so a throwaway request after loading is a workaround. It happens with a 2k or
+  worked every time, so a throwaway request after loading was a workaround (fixed since 0.3.33, see
+  [Update: Magnitude 0.3.35](#update-magnitude-0335)). It happens with a 2k or
   a 4k prompt first, with no ring timeouts and no memory pressure.
 - **The 4B no longer fits at 32K context** on the 4 GB card in 0.3.28 (it needs ~245 MB more);
   12K and below fit. 0.3.27 fixed a memory-limit bug for Vulkan on Linux, which may explain it.
 - Speed is unchanged: ~12 tok/s for the 4B, 3–5 tok/s for the 35B.
+
+### Update: Magnitude 0.3.35
+
+Magnitude 0.3.33 fixed the panic behind [#527](https://github.com/magnitudedev/magnitude/issues/527)
+(streamed experts were adopted after their host memory had been freed). I retested on 0.3.35
+on 2026-12-16 with Qwen3.6 35B, 8 rounds with the model reloaded each time, in both prompt orders
+(2k first and 4k first):
+
+| | 0.3.30 (2026-12-14) | 0.3.35 (2026-12-16) |
+|---|---|---|
+| First request after load | 5 of 8 ok (3 panics) | **8 of 8 ok** |
+| All requests | — | **16 of 16 ok**, no panics or aborts |
+
+- **All three issues are closed now:** [#395](https://github.com/magnitudedev/magnitude/issues/395)
+  (fixed in 0.3.27), [#396](https://github.com/magnitudedev/magnitude/issues/396) (0.3.23) and
+  [#527](https://github.com/magnitudedev/magnitude/issues/527) (0.3.33). The throwaway request after
+  loading is no longer needed.
+- This retest only checked pass/fail, so there are no new speed numbers; the last ones are in the
+  0.3.28 update above.
+- What I learned about running Magnitude on this card went into its docs:
+  [magnitudedev/magnitude#652](https://github.com/magnitudedev/magnitude/pull/652) (merged
+  2026-12-17) adds an AMD-on-Linux section (RADV check) and troubleshooting for `nonfinite` and
+  `device lost` errors.
 
 ## How this differs from other benchmarks
 
