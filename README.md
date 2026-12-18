@@ -36,6 +36,10 @@ token of at most 5 s (no model reaches that on a fresh prompt on this card; see 
 | 20–60 min continuous load | 0 errors | 0 errors | **0 errors** | 0 errors |
 | Cold start / idle CPU | 10 s / 0.0 % | 57 s / 8.3 % | **22 s / 0.0 %** | 105 s / 9.9 % |
 
+> **Magnitude columns are from 0.3.19.** The 4k hang and the long-prompt failures have been fixed
+> since 0.3.23–0.3.33; see [Update: Magnitude 0.3.35](#update-magnitude-0335). A full rerun on a
+> current version is on the list.
+
 The numbers above come from the full suite. The shorter standard-profile run of the same
 machine in [LEADERBOARD.md](LEADERBOARD.md) differs in places: Magnitude failed both of its 8k
 runs there (1 of 3 in the full suite), and Ollama's cold start was 4 s and Magnitude's idle CPU
